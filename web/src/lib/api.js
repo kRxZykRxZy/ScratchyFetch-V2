@@ -49,25 +49,18 @@ export const getForumTopic = (id) => api.get(`/forums/topics/${id}`)
 // --- Views (local backend) ---
 export const incrementProjectView = (id) => fetch(`/api/views/${id}`, { method: 'POST' }).then((r) => r.json())
 
-export default api
-
 // Linkify: converts URLs and @username mentions to clickable links
 export function linkify(text) {
   if (!text) return text
 
-  // Pattern for URLs
   const urlPattern = /(https?:\/\/[^\s<]+)/gi
-  // Pattern for @username mentions
   const mentionPattern = /@([a-zA-Z0-9_.-]+)/g
 
-  // Replace URLs with links first
   let result = text.replace(urlPattern, (url) => {
     return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-scratch-orange underline hover:text-scratch-orange/80">${url}</a>`
   })
 
-  // Replace @username mentions with profile links (but not inside already-created links)
   result = result.replace(/(<a[^>]*>)([\s\S]*?)(<\/a>)|@([a-zA-Z0-9_.-]+)/g, (match, openTag, innerContent, closeTag, mention) => {
-    // If this is already inside a link tag, return as-is
     if (openTag && innerContent && closeTag) {
       return match
     }
@@ -79,3 +72,5 @@ export function linkify(text) {
 
   return result
 }
+
+export default api
