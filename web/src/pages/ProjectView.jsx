@@ -7,7 +7,7 @@ import { formatCount, formatDate, getProjectComments, incrementProjectView, link
 const COMMENT_PAGE_SIZE = 40
 
 function Avatar({ user, size = 'normal' }) {
-  const identifier = user?.id || user?.username || 'unknown'
+  const identifier = user?.username || 'unknown'
   return (
     <img
       className={'avatar' + (size === 'small' ? ' small' : '')}
