@@ -42,3 +42,6 @@ jobs:
 
       - name: Build Go server
         run: go build -o /tmp/scratchyfetch ./cmd/server
+
+      - name: Build production Docker image
+        run: docker build -t scratchyfetch:ci .
