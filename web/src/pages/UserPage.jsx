@@ -4,7 +4,7 @@ import { ArrowLeft, Heart, Eye, Bookmark, CalendarDays, Cloud, LoaderCircle, Use
 import { getUser, getUserProjects, getUserComments, formatCount, formatDate, linkify } from '../lib/api'
 import { ProjectCard } from '../components/ProjectCard'
 
-const PAGE_SIZE = 40
+const PAGE_SIZE = 15
 
 function normaliseProject(project, username) {
   const sourceAuthor = project.author
@@ -214,7 +214,7 @@ export function UserPage() {
         <div className="profile-hero">
           <img
             className="profile-avatar"
-            src={'https://uploads.scratch.mit.edu/get_image/user/' + (user.id || username) + '_100x100.png'}
+            src={'https://uploads.scratch.mit.edu/get_image/user/' + encodeURIComponent(user.username || username) + '_100x100.png'}
             alt=""
             onError={(event) => {
               event.currentTarget.onerror = null
