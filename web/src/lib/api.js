@@ -65,7 +65,7 @@ function escapeHTML(value) {
 }
 
 function safeURL(value) {
-  const candidate = String(value || '').trim().replace(/^&amp;/i, '&')
+  const candidate = String(value || '').trim().replace(/&amp;/gi, '&').replace(/&#39;/gi, "'").replace(/&quot;/gi, '"').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
   if (!candidate || /[\u0000-\u001f]/.test(candidate)) return ''
   try {
     const parsed = new URL(candidate, 'https://scratch.mit.edu')
@@ -137,13 +137,6 @@ export function renderBBCode(value) {
   html = html.replace(/\[\*\]/g, '<br>• ')
   html = html.replace(/\[hr\]/gi, '<hr>')
   html = html.replace(/\n/g, '<br>')
-  html = html.replace(/(https?:\/\/[^\s<]+)|@([a-zA-Z0-9_.-]+)/g, (match, url, mention) => {
-    if (url) {
-      const safe = safeURL(url)
-      return safe ? '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' : match
-    }
-    return '<a href="/users/' + encodeURIComponent(mention) + '">@' + mention + '</a>'
-  })
   return html
 }
 
