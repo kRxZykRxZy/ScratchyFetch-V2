@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, ArrowRight, Bug, Code2, Lightbulb, MessageCircle, MessageSquare, Palette, Users, LoaderCircle, ExternalLink } from 'lucide-react'
 import { formatDate, getForumCategories, getForumTopic, getForumTopics, renderBBCode } from '../lib/api'
 
@@ -20,7 +20,6 @@ function responseItems(data, key) {
 
 export function Forums() {
   const { category, topicId } = useParams()
-  const navigate = useNavigate()
   const [categories, setCategories] = useState([])
   const [categoriesLoading, setCategoriesLoading] = useState(true)
   const [categoriesError, setCategoriesError] = useState('')
