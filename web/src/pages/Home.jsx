@@ -17,8 +17,7 @@ export function Home() {
     if (append) {
       setLoadingMore(true)
       setMoreError('')
-    }
-    else {
+    } else {
       setLoading(true)
       setError('')
     }
@@ -61,21 +60,22 @@ export function Home() {
   return (
     <>
       <section className="hero-section">
-        <div className="container hero-grid">
-          <div className="hero-copy">
-            <span className="hero-badge"><Sparkles size={15} /> Explore beyond the Scratch homepage</span>
-            <h1 className="hero-title">A better way to explore <span>Scratch.</span></h1>
+        <div className="hero-glow hero-glow-one" />
+        <div className="hero-glow hero-glow-two" />
+        <div className="container hero-grid hero-grid-redesign">
+          <div className="hero-copy hero-copy-redesign">
+            <span className="hero-badge"><Sparkles size={17} /> Explore beyond the Scratch homepage</span>
+            <h1 className="hero-title">A better way to<br className="hero-title-break" /> explore <span>Scratch.</span></h1>
             <p className="hero-description">
               Find projects, discover creators, browse community discussions and play projects right here with the TurboWarp player.
             </p>
             <div className="hero-actions">
-              <Link to="/explore" className="button button-primary">Explore projects <ArrowRight size={17} /></Link>
-              <Link to="/forums" className="button button-secondary"><MessageCircle size={17} /> Browse forums</Link>
+              <Link to="/explore" className="button button-primary hero-cta"><Compass size={20} /> Explore projects <ArrowRight size={20} /></Link>
             </div>
-            <div className="hero-note"><Zap size={15} /> Built for discovery. Powered by Scratch data.</div>
+            <div className="hero-note"><Zap size={19} /> Built for discovery. Powered by Scratch data.</div>
           </div>
 
-          <div className="hero-showcase">
+          <div className="hero-showcase hero-showcase-redesign">
             {featured ? (
               <Link to={'/projects/' + featured.id} className="showcase-card">
                 <div className="showcase-image-wrap">
