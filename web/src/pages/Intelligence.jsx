@@ -347,10 +347,6 @@ export function Intelligence() {
             <h1 className="page-title">Look beyond the numbers.</h1>
             <p className="page-description">Explore Scratch projects, community connections, forum discussions and changes over time.</p>
           </div>
-          <div className="intel-health">
-            <span className="intel-live-dot" />
-            <div><strong>Scrabase archive</strong><small>External history · no local indexing</small></div>
-          </div>
         </div>
 
         <nav className="intel-tabs" aria-label="Intelligence tools">
