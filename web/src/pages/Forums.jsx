@@ -13,6 +13,11 @@ function categoryIcon(name) {
   return MessageCircle
 }
 
+function responseItems(data, key) {
+  if (Array.isArray(data)) return data
+  return Array.isArray(data?.[key]) ? data[key] : []
+}
+
 export function Forums() {
   const { category, topicId } = useParams()
   const navigate = useNavigate()
@@ -21,13 +26,13 @@ export function Forums() {
   const [categoriesError, setCategoriesError] = useState('')
   const [topics, setTopics] = useState([])
   const [topicsPage, setTopicsPage] = useState(1)
+  const [topicsTotalPages, setTopicsTotalPages] = useState(1)
   const [topicsLoading, setTopicsLoading] = useState(false)
-  const [hasMoreTopics, setHasMoreTopics] = useState(false)
   const [topic, setTopic] = useState(null)
   const [posts, setPosts] = useState([])
   const [postsPage, setPostsPage] = useState(1)
+  const [postsTotalPages, setPostsTotalPages] = useState(1)
   const [postsLoading, setPostsLoading] = useState(false)
-  const [hasMorePosts, setHasMorePosts] = useState(false)
   const [pageError, setPageError] = useState('')
 
   useEffect(() => {
@@ -57,7 +62,9 @@ export function Forums() {
       setTopic(null)
       setPosts([])
       setTopicsPage(1)
+      setTopicsTotalPages(1)
       setPostsPage(1)
+      setPostsTotalPages(1)
       setTopicsLoading(false)
       setPostsLoading(false)
       return () => { active = false }
@@ -67,16 +74,16 @@ export function Forums() {
       setTopicsLoading(true)
       setTopic(null)
       setPosts([])
+      setTopics([])
       setTopicsPage(1)
-      setPostsPage(1)
+      setTopicsTotalPages(1)
 
-      getForumTopics(category, 1, 20).then((response) => {
+      getForumTopics(category, 1).then((response) => {
         if (!active) return
-        const data = response.data
-        const nextTopics = Array.isArray(data) ? data : data?.topics || []
-        setTopics(nextTopics)
-        setHasMoreTopics(nextTopics.length === 20)
-        setTopicsPage(2)
+        const data = response.data || {}
+        setTopics(responseItems(data, 'topics'))
+        setTopicsPage(Number(data.page) || 1)
+        setTopicsTotalPages(Math.max(1, Number(data.total_pages) || 1))
       }).catch((err) => {
         if (active) setPageError(err.response?.data?.error || err.message || 'Could not load topics.')
       }).finally(() => {
@@ -87,15 +94,15 @@ export function Forums() {
       setTopic(null)
       setPosts([])
       setPostsPage(1)
+      setPostsTotalPages(1)
 
-      getForumTopic(category, topicId, 1, 20).then((response) => {
+      getForumTopic(category, topicId, 1).then((response) => {
         if (!active) return
         const data = response.data || {}
         setTopic({ ...data, id: topicId })
-        const nextPosts = Array.isArray(data.posts) ? data.posts : []
-        setPosts(nextPosts)
-        setHasMorePosts(Boolean(data.has_more))
-        setPostsPage(2)
+        setPosts(responseItems(data, 'posts'))
+        setPostsPage(Number(data.page) || 1)
+        setPostsTotalPages(Math.max(1, Number(data.total_pages) || 1))
       }).catch((err) => {
         if (active) setPageError(err.response?.data?.error || err.message || 'Could not load this topic.')
       }).finally(() => {
@@ -106,37 +113,36 @@ export function Forums() {
     return () => { active = false }
   }, [category, topicId])
 
-  async function loadMoreTopics() {
-    if (topicsLoading || !hasMoreTopics) return
+  async function changeTopicsPage(nextPage) {
+    if (topicsLoading || nextPage < 1 || nextPage > topicsTotalPages || nextPage === topicsPage) return
     setTopicsLoading(true)
     setPageError('')
     try {
-      const response = await getForumTopics(category, topicsPage, 20)
-      const data = response.data
-      const nextTopics = Array.isArray(data) ? data : data?.topics || []
-      setTopics((current) => current.concat(nextTopics))
-      setHasMoreTopics(nextTopics.length === 20)
-      setTopicsPage((current) => current + 1)
+      const response = await getForumTopics(category, nextPage)
+      const data = response.data || {}
+      setTopics(responseItems(data, 'topics'))
+      setTopicsPage(Number(data.page) || nextPage)
+      setTopicsTotalPages(Math.max(1, Number(data.total_pages) || topicsTotalPages))
     } catch (err) {
-      setPageError(err.response?.data?.error || err.message || 'Could not load more topics.')
+      setPageError(err.response?.data?.error || err.message || 'Could not load this topic page.')
     } finally {
       setTopicsLoading(false)
     }
   }
 
-  async function loadMorePosts() {
-    if (postsLoading || !hasMorePosts) return
+  async function changePostsPage(nextPage) {
+    if (postsLoading || nextPage < 1 || nextPage > postsTotalPages || nextPage === postsPage) return
     setPostsLoading(true)
     setPageError('')
     try {
-      const response = await getForumTopic(category, topicId, postsPage, 20)
+      const response = await getForumTopic(category, topicId, nextPage)
       const data = response.data || {}
-      const nextPosts = Array.isArray(data.posts) ? data.posts : []
-      setPosts((current) => current.concat(nextPosts))
-      setHasMorePosts(Boolean(data.has_more))
-      setPostsPage((current) => current + 1)
+      setTopic({ ...data, id: topicId })
+      setPosts(responseItems(data, 'posts'))
+      setPostsPage(Number(data.page) || nextPage)
+      setPostsTotalPages(Math.max(1, Number(data.total_pages) || postsTotalPages))
     } catch (err) {
-      setPageError(err.response?.data?.error || err.message || 'Could not load more posts.')
+      setPageError(err.response?.data?.error || err.message || 'Could not load this discussion page.')
     } finally {
       setPostsLoading(false)
     }
@@ -191,21 +197,25 @@ export function Forums() {
             {topicsLoading && topics.length === 0 ? (
               <div className="loading-message"><LoaderCircle size={22} className="spin" /> Loading topics…</div>
             ) : topics.length === 0 ? (
-              <div className="empty-state"><MessageSquare size={27} /><h2>No topics found</h2><p>There are no visible topics in this category right now.</p><Link to="/forums" className="button button-secondary"><ArrowLeft size={15} /> All categories</Link></div>
+              <div className="empty-state"><MessageSquare size={27} /><h2>No topics found</h2><p>Scratch did not return any topics for this category page.</p><Link to="/forums" className="button button-secondary"><ArrowLeft size={15} /> All categories</Link></div>
             ) : (
               <div className="topic-list">
                 {topics.map((item, index) => (
                   <Link to={'/forums/' + category + '/' + item.id} className="topic-row" key={item.id || index}>
                     <span className="topic-icon"><MessageSquare size={18} /></span>
-                    <div className="topic-copy"><h2>{item.title || 'Untitled topic'}</h2><p>Started by {item.author || 'unknown'} · {formatDate(item.date_created)}</p></div>
+                    <div className="topic-copy"><h2>{item.title || 'Untitled topic'}</h2><p>Started by {item.author || 'Author unavailable'} · {formatDate(item.date_created)}</p></div>
                     <span className="topic-count">{Number(item.post_count ?? item.postcount ?? 0).toLocaleString()}<small>posts</small></span>
                     <ArrowRight className="topic-arrow" size={17} />
                   </Link>
                 ))}
               </div>
             )}
-            {hasMoreTopics && topics.length > 0 && (
-              <div className="load-more-wrap"><button className="button button-secondary" type="button" onClick={loadMoreTopics} disabled={topicsLoading}>{topicsLoading ? 'Loading…' : 'Load more topics'} <ArrowRight size={16} /></button></div>
+            {topicsTotalPages > 1 && (
+              <div className="load-more-wrap forum-pagination">
+                <button className="button button-secondary" type="button" onClick={() => changeTopicsPage(topicsPage - 1)} disabled={topicsLoading || topicsPage <= 1}><ArrowLeft size={15} /> Previous</button>
+                <span className="forum-page-label">Page {topicsPage} of {topicsTotalPages}</span>
+                <button className="button button-secondary" type="button" onClick={() => changeTopicsPage(topicsPage + 1)} disabled={topicsLoading || topicsPage >= topicsTotalPages}>Next <ArrowRight size={15} /></button>
+              </div>
             )}
           </>
         )}
@@ -217,17 +227,18 @@ export function Forums() {
             ) : !topic ? (
               <div className="empty-state"><MessageSquare size={27} /><h2>Topic unavailable</h2><p>This discussion could not be loaded from Scratch.</p><Link to={'/forums/' + category} className="button button-secondary"><ArrowLeft size={15} /> Back to topics</Link></div>
             ) : posts.length === 0 ? (
-              <div className="empty-state"><MessageSquare size={27} /><h2>No visible posts</h2><p>This topic has no posts available to display.</p></div>
+              <div className="empty-state"><MessageSquare size={27} /><h2>No visible posts</h2><p>This topic page did not contain any posts available to display.</p></div>
             ) : (
               <div className="post-list">
                 {posts.map((post, index) => {
-                  const author = post.author || 'unknown'
+                  const author = typeof post.author === 'string' ? post.author : post.author?.username || 'Author unavailable'
+                  const avatarId = post.author_id || author
                   return (
                     <article className="post-card" key={post.id || index}>
                       <div className="post-header">
                         <img
                           className="avatar"
-                          src={'https://uploads.scratch.mit.edu/get_image/user/' + (post.author_id || author) + '_100x100.png'}
+                          src={'https://uploads.scratch.mit.edu/get_image/user/' + encodeURIComponent(avatarId) + '_100x100.png'}
                           alt=""
                           loading="lazy"
                           onError={(event) => {
@@ -244,8 +255,12 @@ export function Forums() {
                 })}
               </div>
             )}
-            {hasMorePosts && posts.length > 0 && (
-              <div className="load-more-wrap"><button className="button button-secondary" type="button" onClick={loadMorePosts} disabled={postsLoading}>{postsLoading ? 'Loading…' : 'Load more replies'} <ArrowRight size={16} /></button></div>
+            {postsTotalPages > 1 && (
+              <div className="load-more-wrap forum-pagination">
+                <button className="button button-secondary" type="button" onClick={() => changePostsPage(postsPage - 1)} disabled={postsLoading || postsPage <= 1}><ArrowLeft size={15} /> Previous</button>
+                <span className="forum-page-label">Page {postsPage} of {postsTotalPages}</span>
+                <button className="button button-secondary" type="button" onClick={() => changePostsPage(postsPage + 1)} disabled={postsLoading || postsPage >= postsTotalPages}>Next <ArrowRight size={15} /></button>
+              </div>
             )}
           </>
         )}

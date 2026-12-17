@@ -21,6 +21,7 @@ if (import.meta.env.DEV) {
 // Users
 export const getUser = (username) => api.get('/users/' + encodeURIComponent(username))
 export const getUserProjects = (username, offset = 0) => api.get('/users/' + encodeURIComponent(username) + '/projects?offset=' + offset + '&limit=40')
+export const getUserComments = (username, page = 1) => api.get('/users/' + encodeURIComponent(username) + '/comments?page=' + page)
 export const getUserStudios = (username) => api.get('/users/' + encodeURIComponent(username) + '/studios')
 export const getUserFavorites = (username) => api.get('/users/' + encodeURIComponent(username) + '/favorites')
 export const getUserFollowing = (username) => api.get('/users/' + encodeURIComponent(username) + '/following')
@@ -28,7 +29,11 @@ export const getUserFollowers = (username) => api.get('/users/' + encodeURICompo
 
 // Projects
 export const getProject = (id) => api.get('/projects/' + encodeURIComponent(id))
-export const getProjectComments = (id, page = 1, limit = 20) => api.get('/projects/' + encodeURIComponent(id) + '/comments?page=' + page + '&limit=' + limit)
+// Scratch requires the project owner's username in this endpoint. The old
+// /projects/:id/comments route returns 404.
+export const getProjectComments = (id, username, offset = 0, limit = 40) => api.get(
+  '/users/' + encodeURIComponent(username) + '/projects/' + encodeURIComponent(id) + '/comments?offset=' + offset + '&limit=' + limit,
+)
 export const getProjectRemixes = (id, page = 1) => api.get('/projects/' + encodeURIComponent(id) + '/remixes?page=' + page)
 export const getProjectStudios = (id) => api.get('/projects/' + encodeURIComponent(id) + '/studios')
 export const exploreProjects = (mode = 'popular', limit = 40, offset = 0) => api.get('/explore/projects?mode=' + encodeURIComponent(mode) + '&limit=' + limit + '&offset=' + offset)
@@ -40,8 +45,8 @@ export const getStudioProjects = (id) => api.get('/studios/' + encodeURIComponen
 
 // Forums use the Go proxy's HTML scraper.
 export const getForumCategories = () => api.get('/forums/')
-export const getForumTopics = (category, page = 1, limit = 20) => api.get('/forums/' + encodeURIComponent(category) + '?page=' + page + '&limit=' + limit)
-export const getForumTopic = (category, topicId, page = 1, limit = 20) => api.get('/forums/' + encodeURIComponent(category) + '/' + encodeURIComponent(topicId) + '?page=' + page + '&limit=' + limit)
+export const getForumTopics = (category, page = 1) => api.get('/forums/' + encodeURIComponent(category) + '?page=' + page)
+export const getForumTopic = (category, topicId, page = 1) => api.get('/forums/' + encodeURIComponent(category) + '/' + encodeURIComponent(topicId) + '?page=' + page)
 
 // Local view counter.
 export const incrementProjectView = (id) => fetch('/api/views/' + encodeURIComponent(id), { method: 'POST' }).then(async (response) => {
@@ -72,7 +77,7 @@ export function linkify(value) {
 export function formatDate(value) {
   if (!value) return 'Date unavailable'
   const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return 'Date unavailable'
+  if (Number.isNaN(date.getTime())) return String(value)
   return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
 }
 

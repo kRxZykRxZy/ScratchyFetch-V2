@@ -9,10 +9,12 @@ function formatCount(value) {
 }
 
 export function ProjectCard({ project }) {
-  const author = project.author?.username || 'unknown'
+  const author = typeof project.author === 'string'
+    ? project.author
+    : project.author?.username || project.author_username || project.username || 'unknown'
   const views = project.stats?.views ?? project.views ?? 0
   const loves = project.stats?.loves ?? project.loves ?? 0
-  const favorites = project.stats?.favorites ?? project.favorites ?? 0
+  const favorites = project.stats?.favorites ?? project.stats?.favourites ?? project.favorites ?? project.favourites ?? 0
   const thumbnailUrl = 'https://uploads.scratch.mit.edu/projects/thumbnails/' + project.id + '.png'
 
   return (
