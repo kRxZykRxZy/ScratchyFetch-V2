@@ -7,7 +7,7 @@ WORKDIR /app/web
 
 # Copy frontend files first for better layer caching
 COPY web/package.json web/package-lock.json* ./
-RUN npm ci
+RUN npm install --no-audit --no-fund
 
 COPY web/ ./
 RUN npm run build
