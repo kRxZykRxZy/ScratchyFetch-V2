@@ -9,11 +9,15 @@ export function Home() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
 
   async function loadProjects(append = false) {
-    if (append) setLoadingMore(true)
+    if (append) {
+      setLoadingMore(true)
+      setMoreError('')
+    }
     else {
       setLoading(true)
       setError('')
@@ -27,7 +31,9 @@ export function Home() {
       setOffset(nextOffset + nextProjects.length)
       setHasMore(nextProjects.length === 12)
     } catch (err) {
-      setError(err.response?.data?.error || err.message || 'Could not load projects from Scratch.')
+      const message = err.response?.data?.error || err.message || 'Could not load projects from Scratch.'
+      if (append) setMoreError(message)
+      else setError(message)
     } finally {
       setLoading(false)
       setLoadingMore(false)
@@ -139,6 +145,7 @@ export function Home() {
             </div>
           )}
 
+          {moreError && <p className="inline-error">{moreError}</p>}
           {!loading && !error && hasMore && projects.length > 0 && (
             <div className="load-more-wrap">
               <button className="button button-secondary" type="button" onClick={() => loadProjects(true)} disabled={loadingMore}>

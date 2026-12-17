@@ -19,6 +19,7 @@ export function Explore() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
 
@@ -32,6 +33,7 @@ export function Explore() {
     async function load() {
       setLoading(true)
       setError('')
+      setMoreError('')
       setProjects([])
       setOffset(0)
       setHasMore(true)
@@ -60,6 +62,7 @@ export function Explore() {
   async function loadMore() {
     if (loadingMore || !hasMore) return
     setLoadingMore(true)
+    setMoreError('')
     try {
       const response = query
         ? await searchProjects(query, 40, offset)
@@ -69,7 +72,7 @@ export function Explore() {
       setOffset((current) => current + nextProjects.length)
       setHasMore(nextProjects.length === 40)
     } catch (err) {
-      setError(err.response?.data?.error || err.message || 'Could not load more projects.')
+      setMoreError(err.response?.data?.error || err.message || 'Could not load more projects.')
     } finally {
       setLoadingMore(false)
     }
@@ -144,6 +147,7 @@ export function Explore() {
           </div>
         )}
 
+        {moreError && <p className="inline-error">{moreError}</p>}
         {!loading && !error && hasMore && projects.length > 0 && (
           <div className="load-more-wrap">
             <button className="button button-secondary" type="button" onClick={loadMore} disabled={loadingMore}>

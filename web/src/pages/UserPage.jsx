@@ -12,6 +12,7 @@ export function UserPage() {
   const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
+  const [moreError, setMoreError] = useState('')
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
 
@@ -55,6 +56,7 @@ export function UserPage() {
   async function loadMore() {
     if (loadingMore || !hasMore) return
     setLoadingMore(true)
+    setMoreError('')
     try {
       const response = await getUserProjects(username, offset)
       const fetched = Array.isArray(response.data) ? response.data : []
@@ -65,7 +67,7 @@ export function UserPage() {
       setOffset((current) => current + fetched.length)
       setHasMore(fetched.length === 40)
     } catch (err) {
-      setError(err.response?.data?.error || err.message || 'Could not load more projects.')
+      setMoreError(err.response?.data?.error || err.message || 'Could not load more projects.')
     } finally {
       setLoadingMore(false)
     }
@@ -146,6 +148,7 @@ export function UserPage() {
           </div>
         )}
 
+        {moreError && <p className="inline-error">{moreError}</p>}
         {hasMore && projects.length > 0 && (
           <div className="load-more-wrap">
             <button className="button button-secondary" type="button" onClick={loadMore} disabled={loadingMore}>
