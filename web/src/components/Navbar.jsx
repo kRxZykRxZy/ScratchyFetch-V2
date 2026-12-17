@@ -7,7 +7,7 @@ const links = [
   { to: '/', label: 'Home', icon: House, end: true },
   { to: '/explore', label: 'Explore', icon: Compass },
   { to: '/forums', label: 'Forums', icon: MessageCircle },
-  { to: '/insights', label: 'Insights', icon: ChartNoAxesCombined },
+  { to: '/insights', label: 'Insights', icon: BarChart3 },
 ]
 
 export function Navbar() {
