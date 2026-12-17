@@ -7,16 +7,6 @@
     <meta name="theme-color" content="#f6f7f9" />
     <meta name="description" content="Explore Scratch projects, creators and community forums. Play projects with the TurboWarp player." />
     <title>ScratchyFetch — Explore Scratch</title>
-    <style>
-      html, body { margin: 0; min-width: 320px; min-height: 100%; background: #f6f7f9; color: #20242c; font-family: Inter, system-ui, sans-serif; }
-      html.dark, html.dark body { background: #111419; color: #f1f3f6; }
-      #boot-status { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
-      .boot-card { width: min(100%, 440px); text-align: center; }
-      .boot-mark { width: 48px; height: 48px; margin: 0 auto 18px; display: grid; place-items: center; border-radius: 15px; color: white; background: linear-gradient(145deg,#ff955f,#ea5d30); font-size: 25px; font-weight: 800; }
-      .boot-card p { color: #707987; line-height: 1.6; }
-      html.dark .boot-card p { color: #a5afbc; }
-      .boot-card button { border: 0; border-radius: 10px; padding: 11px 17px; background: #e75d32; color: white; font: inherit; font-weight: 700; cursor: pointer; }
-    </style>
     <script>
       try {
         const savedTheme = localStorage.getItem('scratchyfetch-theme')
@@ -26,71 +16,7 @@
     </script>
   </head>
   <body>
-    <div id="root">
-      <div id="boot-status" role="status" aria-live="polite">
-        <div class="boot-card">
-          <div class="boot-mark">S</div>
-          <h1>Loading ScratchyFetch…</h1>
-          <p>Starting the explorer. This should only take a moment.</p>
-        </div>
-      </div>
-    </div>
-    <script>
-      const showStartupError = (title, detail) => {
-        const root = document.getElementById('root')
-        if (!root || !root.querySelector('#boot-status')) return
-        const card = document.createElement('div')
-        card.id = 'boot-status'
-        card.setAttribute('role', 'alert')
-        const inner = document.createElement('div')
-        inner.className = 'boot-card'
-        const mark = document.createElement('div')
-        mark.className = 'boot-mark'
-        mark.textContent = 'S'
-        const heading = document.createElement('h1')
-        heading.textContent = title
-        const message = document.createElement('p')
-        message.textContent = detail
-        const button = document.createElement('button')
-        button.textContent = 'Reload page'
-        button.addEventListener('click', () => window.location.reload())
-        inner.append(mark, heading, message, button)
-        card.append(inner)
-        root.replaceChildren(card)
-      }
-
-      window.setTimeout(() => {
-        const root = document.getElementById('root')
-        if (root && root.querySelector('#boot-status')) {
-          const modules = Array.from(document.querySelectorAll('script[type="module"][src]')).map(script => script.src)
-          showStartupError(
-            'ScratchyFetch is taking too long to start',
-            'The frontend did not mount. Module entry point: ' + (modules.join(', ') || 'not found') + '. Check the browser console and network request for this file.'
-          )
-        }
-      }, 20000)
-
-      window.addEventListener('error', (event) => {
-        const target = event.target
-        if (target && target.tagName === 'SCRIPT' && target.src) {
-          console.error('ScratchyFetch application script failed:', target.src)
-          showStartupError('ScratchyFetch could not start', 'The application script failed to load: ' + target.src)
-          return
-        }
-        if (event.error || event.message) {
-          const detail = [event.message, event.filename, event.lineno ? 'line ' + event.lineno : ''].filter(Boolean).join(' — ')
-          console.error('ScratchyFetch startup exception:', event.error || event.message)
-          showStartupError('ScratchyFetch startup error', detail || 'An unknown JavaScript error occurred before the app mounted.')
-        }
-      }, true)
-
-      window.addEventListener('unhandledrejection', (event) => {
-        const reason = event.reason
-        const detail = reason && reason.message ? reason.message : String(reason || 'Unknown promise rejection')
-        console.error('ScratchyFetch startup promise rejected:', reason)
-        showStartupError('ScratchyFetch startup error', detail)
-      })
-    </script>
+    <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
