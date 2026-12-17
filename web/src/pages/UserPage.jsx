@@ -99,7 +99,7 @@ export function UserPage() {
       try {
         const [userResponse, projectsResponse] = await Promise.all([
           getUser(username),
-          getUserProjects(username, 0),
+          getUserProjects(username, 0, pageSize),
         ])
         if (!active) return
 
