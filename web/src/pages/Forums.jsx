@@ -160,7 +160,7 @@ export function Forums() {
             <p className="forum-description">{topicId ? 'Read the conversation and explore replies.' : category ? (currentCategory?.description || 'Browse conversations in this category.') : 'Browse community categories and discover conversations from Scratch.'}</p>
           </div>
           <a className="forum-official-link" href="https://scratch.mit.edu/discuss/" target="_blank" rel="noopener noreferrer">Official forums <ExternalLink size={15} /></a>
-        </div>
+        </div></div>
 
         {category && (
           <div className="breadcrumbs forum-breadcrumbs">
