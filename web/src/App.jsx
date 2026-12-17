@@ -7,6 +7,7 @@ import { Explore } from './pages/Explore'
 import { ProjectView } from './pages/ProjectView'
 import { UserPage } from './pages/UserPage'
 import { Forums } from './pages/Forums'
+import { Intelligence } from './pages/Intelligence'
 
 function NotFound() {
   return (
@@ -32,12 +33,13 @@ function AppRoutes() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/explore" element={<Explore />} />
+          <Route path="/insights" element={<Intelligence />} />
           <Route path="/projects/:id" element={<ProjectView />} />
           <Route path="/users/:username" element={<UserPage />} />
           <Route path="/forums" element={<Forums />} />
           <Route path="/forums/:category/:topicId" element={<Forums />} />
           <Route path="/forums/:category" element={<Forums />} />
-          <Route path="/activity" element={<Navigate to="/" replace />} />
+          <Route path="/activity" element={<Navigate to="/insights" replace />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </main>

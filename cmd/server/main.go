@@ -4,8 +4,10 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"scratchyfetch/internal/frontend"
+	"scratchyfetch/internal/intelligence"
 	"scratchyfetch/internal/proxy"
 	"scratchyfetch/internal/views"
 )
@@ -16,22 +18,24 @@ func main() {
 		port = "8080"
 	}
 
-	// Initialize view tracker
 	views.Init()
+	intelligence.Init()
 
 	mux := http.NewServeMux()
-
-	// API proxy routes - all Scratch API calls go through /api/proxy/*
 	mux.Handle("/api/proxy/", proxy.Handler())
-
-	// View increment endpoint (POST /api/views/:projectID)
+	mux.Handle("/api/intelligence/", intelligence.Handler())
 	mux.HandleFunc("/api/views/", views.ViewHandler)
-
-	// Serve frontend for all other routes (SPA fallback)
 	mux.Handle("/", frontend.Handler())
 
+	server := &http.Server{
+		Addr:              ":" + port,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
 	log.Printf("ScratchyFetch server starting on :%s", port)
-	if err := http.ListenAndServe(":"+port, mux); err != nil {
+	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 }

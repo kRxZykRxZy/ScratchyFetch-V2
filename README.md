@@ -1,124 +1,91 @@
-# ScratchyFetch
+# ScratchyFetch v2
 
-A full-stack web application that lets you view everything about Scratch — projects, users, forums, and more — with a TurboWarp-powered project player embedded right on project pages.
+ScratchyFetch is an independent Scratch community explorer built with **Go**, **React** and **Vite**. The original project browsing, project pages, profiles and forum reader remain available. The Insights workspace adds historical project tracking, discovery, comparisons, a public community graph, a searchable local forum index, watchlists and a JSON developer API.
 
-Built with **Go** (backend) + **React + Vite** (frontend), served from a single Go binary.
+## What makes ScratchyFetch different
 
-## Features
+- **Discover and advanced search** — browse and filter public Scratch projects.
+- **Trending radar** — capture popular project metrics and calculate changes between snapshots.
+- **Time machine** — view historical project views, loves, favourites and remix counts.
+- **Project comparisons** — compare two to five public projects side by side.
+- **Community graph** — visualise a sample of a Scratcher's public followers and following accounts.
+- **Forum archive** — index public category pages in small batches and search indexed posts.
+- **Activity feed** — combine recent public projects with recently indexed forum posts.
+- **Watchlist and saved searches** — keep local shortcuts and refresh watched project metrics.
+- **Developer toolkit** — inspect and try the JSON API endpoints.
+- **TurboWarp player** — run Scratch projects from their project pages.
 
-- **Project browsing** — Explore popular, recent, and trending Scratch projects
-- **Project pages** — Full project details with embedded TurboWarp player to run projects in-browser
-- **User profiles** — View any Scratcher's profile and their shared projects
-- **Forums** — Browse Scratch discussion forum topics
-- **Search** — Search for projects across Scratch
-- **API proxy** — All Scratch API requests proxied through the Go backend to avoid CORS issues
-- **View tracking** — Project view counts tracked locally
-- **Docker** — Single-container deployment with multi-stage build
-- **Local dev** — Run with standard `go run` and `npm run dev`
+Historical features deliberately start from the time data is first captured. ScratchyFetch does not invent historical values that it did not previously record. Forum search clearly reports that it covers indexed posts only; use the index controls to expand coverage in bounded batches.
 
 ## Architecture
 
 ```
-scratchyfetch/
-├── cmd/server/          # Go application entry point
-├── internal/
-│   ├── proxy/           # Reverse proxy to api.scratch.mit.edu
-│   ├── views/           # Local view counter
-│   └── frontend/        # Embedded React SPA server
-├── web/                 # React + Vite frontend
-│   ├── src/
-│   │   ├── components/  # Navbar, ProjectCard
-│   │   ├── pages/       # Home, Explore, ProjectView, UserPage, Forums
-│   │   ├── hooks/       # useProject
-│   │   └── lib/         # API client
-│   ├── dist/            # Built frontend (generated)
-│   ├── index.html
-│   ├── vite.config.js
-│   ├── tailwind.config.js
-│   └── package.json
-├── Dockerfile           # Multi-stage build (Node + Go + Alpine)
-├── go.mod
-└── README.md
+cmd/server/             Go application entry point
+internal/proxy/         Scratch API proxy and forum/profile scraper
+internal/intelligence/  Snapshot store, trends, graph, forum index and JSON API
+internal/views/         Local project view counter
+internal/frontend/      React SPA static file server
+web/src/pages/          Home, Explore, Projects, Users, Forums and Insights
 ```
 
-## Routes
+## Run locally
 
-| Route | Description |
-|-------|-------------|
-| `/` | Home page with featured projects |
-| `/explore` | Browse/search projects |
-| `/projects/:id` | Project page with TurboWarp iframe player |
-| `/users/:username` | User profile and their projects |
-| `/forums` | Scratch forum topics |
-| `/api/proxy/*` | Proxy to Scratch API (e.g. `/api/proxy/users/griffpatch`) |
-| `/api/views/:id` | POST to increment project view count |
+Requirements: Go version specified in `go.mod`, Node.js 20 and npm.
 
-## Running Locally (without Docker)
-
-### Prerequisites
-- Go 1.26+
-- Node.js 18+ and npm
-
-### Option 1: Run everything together
-
-```bash
-# 1. Build the frontend
+```sh
 cd web
 npm install
 npm run build
 cd ..
-
-# 2. Run the Go server
+go test ./...
+go vet ./...
 go run ./cmd/server
 ```
 
-Then visit http://localhost:8080
+Visit `http://localhost:8080`.
 
-### Option 2: Run frontend and backend separately (for development)
+For frontend development, run `go run ./cmd/server` in one terminal and `npm run dev` in `web/` in another. The Vite development server proxies API requests to port 8080.
 
-Terminal 1 — Backend:
-```bash
-go run ./cmd/server
-```
+## Data persistence
 
-Terminal 2 — Frontend (Vite dev server):
-```bash
-cd web
-npm install
-npm run dev
-```
-Then visit http://localhost:5173 (Vite proxies `/api` to localhost:8080)
+The intelligence service stores `snapshots.json` and `forum-index.json` under `SCRATCHYFETCH_DATA_DIR`. The default is `./data`.
 
-## Running with Docker
+For production, set `SCRATCHYFETCH_DATA_DIR` to a mounted persistent disk directory. Without a persistent disk, the host may discard the history when the container is replaced or redeployed. The store uses atomic file replacement and bounded retention (up to 100,000 snapshots and 50,000 indexed posts); it is intentionally a lightweight single-instance store, not a multi-replica database.
 
-```bash
-# Build the image
-docker build -t scratchyfetch .
+## Intelligence API
 
-# Run the container
-docker run -p 8080:8080 scratchyfetch
-```
+All endpoints return JSON under `/api/intelligence/`:
 
-Then visit http://localhost:8080
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | Store health and coverage |
+| GET | `/catalog` | API endpoint catalogue |
+| GET | `/trending` | Popular projects and observed growth |
+| GET | `/activity` | Recent projects and indexed forum posts |
+| GET | `/snapshot?id=PROJECT_ID` | Capture current project metrics |
+| GET | `/history?id=PROJECT_ID` | Historical project snapshots |
+| GET | `/compare?ids=ID1,ID2` | Compare two to five projects |
+| GET | `/graph?username=USERNAME` | Public follower/following graph |
+| GET | `/forum-search?q=QUERY` | Search indexed public forum posts |
+| POST | `/forum-index?category=1&page=1` | Index up to three topics from one category page |
 
-## Environment Variables
+The forum indexer intentionally limits each request to three topics to bound upstream traffic. Repeat the request with other page numbers to expand its coverage.
 
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `PORT` | `8080` | HTTP server port |
+## Deployment
 
-## API Endpoints Proxied
-
-The Go backend proxies all requests from `/api/proxy/` to `https://api.scratch.mit.edu/`. For example:
-
-- `GET /api/proxy/users/griffpatch` → `https://api.scratch.mit.edu/users/griffpatch`
-- `GET /api/proxy/projects/123456789` → `https://api.scratch.mit.edu/projects/123456789`
-- `GET /api/proxy/explore/projects?mode=popular&limit=40` → Scratch explore API
-
-## TurboWarp Integration
-
-Project pages embed `https://turbowarp.org/embed/:project_id` in an iframe, allowing users to run Scratch projects directly within ScratchyFetch without leaving the site.
+The Dockerfile builds the Vite frontend and Go server into one container. Set `PORT` as needed and configure `SCRATCHYFETCH_DATA_DIR` to the persistent disk mount path on your host. No database credentials or external API keys are required.
 
 ## License
 
 MIT
+
+
+Additional user intelligence endpoints:
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/api/intelligence/snapshot-user?username=USERNAME` | Capture sampled public user metrics. |
+| GET | `/api/intelligence/history-user?username=USERNAME` | Historical sampled follower, following and project metrics. |
+| GET | `/api/intelligence/compare-users?usernames=USER1,USER2` | Compare two to five users using bounded samples. |
+
+User comparison and history metrics are deliberately labelled as samples: follower and following requests are capped at 25 accounts, and the public project sample is capped at 40. They are not claimed to be complete account totals.
