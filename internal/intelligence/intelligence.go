@@ -63,10 +63,28 @@ type diskStore struct {
 
 var store = &diskStore{}
 
+type projectAuthor struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+}
+
+func (a *projectAuthor) UnmarshalJSON(data []byte) error {
+	var username string
+	if err := json.Unmarshal(data, &username); err == nil {
+		a.Username = username
+		return nil
+	}
+	type plain projectAuthor
+	var decoded plain
+	if err := json.Unmarshal(data, &decoded); err != nil { return err }
+	*a = projectAuthor(decoded)
+	return nil
+}
+
 type projectPayload struct {
-	ID     int64  `json:"id"`
-	Title  string `json:"title"`
-	Author string `json:"author"`
+	ID     int64         `json:"id"`
+	Title  string        `json:"title"`
+	Author projectAuthor `json:"author"`
 	Stats  struct {
 		Views     int64 `json:"views"`
 		Loves     int64 `json:"loves"`
@@ -249,31 +267,37 @@ func (s *diskStore) history(kind, id string) []Snapshot {
 }
 
 func (s *diskStore) indexForum(doc ForumDocument) {
-	if doc.TopicID == "" || doc.PostID == "" || strings.TrimSpace(doc.Content) == "" {
-		return
-	}
-	if len(doc.Content) > 20000 {
-		doc.Content = doc.Content[:20000]
-	}
+	s.indexForumBatch([]ForumDocument{doc})
+}
+
+func (s *diskStore) indexForumBatch(docs []ForumDocument) int {
+	if len(docs) == 0 { return 0 }
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for i := range s.forumDocs {
-		old := &s.forumDocs[i]
-		if old.TopicID == doc.TopicID && old.PostID == doc.PostID {
-			*old = doc
-			if err := s.saveForumLocked(); err != nil {
-				log.Printf("could not persist forum index: %v", err)
-			}
-			return
-		}
+	positions := make(map[string]int, len(s.forumDocs)+len(docs))
+	for index, old := range s.forumDocs {
+		positions[old.TopicID+":"+old.PostID] = index
 	}
-	s.forumDocs = append(s.forumDocs, doc)
+	indexed := 0
+	for _, doc := range docs {
+		if doc.TopicID == "" || doc.PostID == "" || strings.TrimSpace(doc.Content) == "" { continue }
+		if len(doc.Content) > 20000 { doc.Content = doc.Content[:20000] }
+		key := doc.TopicID+":"+doc.PostID
+		if position, ok := positions[key]; ok {
+			s.forumDocs[position] = doc
+		} else {
+			s.forumDocs = append(s.forumDocs, doc)
+			positions[key] = len(s.forumDocs)-1
+		}
+		indexed++
+	}
 	if len(s.forumDocs) > 50000 {
 		s.forumDocs = append([]ForumDocument(nil), s.forumDocs[len(s.forumDocs)-50000:]...)
 	}
-	if err := s.saveForumLocked(); err != nil {
-		log.Printf("could not persist forum index: %v", err)
+	if indexed > 0 {
+		if err := s.saveForumLocked(); err != nil { log.Printf("could not persist forum index: %v", err) }
 	}
+	return indexed
 }
 
 func (s *diskStore) searchForum(query, author, category string) []ForumDocument {
@@ -507,7 +531,7 @@ func discoveriesHandler(w http.ResponseWriter, r *http.Request) {
 		seen[item.ID] = true
 		candidates = append(candidates, candidate{item:Discovery{
 			Project:item, Source:"popular", Reason:"Currently popular on Scratch",
-		}, key:dailyDiscoveryKey(item.ID)})
+		}, key:dailyDiscoveryKey(day, item.ID)})
 	}
 	sort.Slice(candidates, func(i, j int) bool { return candidates[i].key < candidates[j].key })
 	if len(candidates) > 16 { candidates = candidates[:16] }
@@ -537,7 +561,7 @@ func activityHandler(w http.ResponseWriter, r *http.Request) {
 	for _, project := range projects {
 		items = append(items, ActivityItem{
 			Type: "project", ID: strconv.FormatInt(project.ID, 10), Title: project.Title,
-			Author: project.Author, CreatedAt: project.History.Shared,
+			Author: project.Author.Username, CreatedAt: project.History.Shared,
 			URL: "https://scratch.mit.edu/projects/" + strconv.FormatInt(project.ID, 10) + "/",
 		})
 	}
@@ -821,7 +845,7 @@ func indexForumPage(ctx context.Context, category string, page, topicPage int) (
 	})
 	if len(topics) == 0 { return 0, 0, fmt.Errorf("no topic links found on category page") }
 	if len(topics) > 3 { topics = topics[:3] }
-	indexed := 0
+	indexedDocs := make([]ForumDocument, 0, 60)
 	for _, topic := range topics {
 		topicURL := scratchForum + "/topic/" + url.PathEscape(topic.id) + "/?page=" + strconv.Itoa(topicPage)
 		topicDoc, fetchErr := fetchHTML(ctx, topicURL)
@@ -837,20 +861,20 @@ func indexForumPage(ctx context.Context, category string, page, topicPage int) (
 				if match := usernameRE.FindStringSubmatch(href); len(match) == 2 { author = match[1] }
 				if author == "" { author = strings.TrimSpace(authorLink.Text()) }
 			}
-			postID := strconv.Itoa(index + 1)
+			postID := strconv.Itoa((topicPage-1)*20 + index + 1)
 			if rawID, ok := post.Attr("id"); ok {
 				if match := postIDRE.FindStringSubmatch(rawID); len(match) == 2 { postID = match[1] }
 			}
 			created := ""
 			if value, ok := post.Find("time[datetime]").First().Attr("datetime"); ok { created = value }
-			store.indexForum(ForumDocument{
+			indexedDocs = append(indexedDocs, ForumDocument{
 				TopicID:topic.id, PostID:postID, Title:topicsTitle(topicDoc, topic.title),
 				Category:category, Author:author, Content:content, CreatedAt:created,
 				IndexedAt:time.Now().UTC(), URL:"https://scratch.mit.edu/discuss/topic/" + topic.id + "/",
 			})
-			indexed++
 		})
 	}
+	indexed := store.indexForumBatch(indexedDocs)
 	return indexed, len(topics), nil
 }
 

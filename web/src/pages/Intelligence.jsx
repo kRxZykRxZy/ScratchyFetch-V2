@@ -40,6 +40,11 @@ function ProjectLink({ project, children }) {
   return <Link to={'/projects/' + id}>{children || project.title || project.project?.title || ('Project ' + id)}</Link>
 }
 
+function creatorName(project) {
+  if (typeof project?.author === 'string') return project.author
+  return project?.author?.username || project?.author_username || project?.username || 'Unknown'
+}
+
 function ErrorMessage({ children }) {
   return children ? <div className="intel-error" role="alert">{children}</div> : null
 }
@@ -62,6 +67,10 @@ export function Intelligence() {
   const [query, setQuery] = useState('')
   const [searchAuthor, setSearchAuthor] = useState('')
   const [minLoves, setMinLoves] = useState('')
+  const [minViews, setMinViews] = useState('')
+  const [sharedAfter, setSharedAfter] = useState('')
+  const [sharedBefore, setSharedBefore] = useState('')
+  const [projectSort, setProjectSort] = useState('views')
   const [searchResults, setSearchResults] = useState([])
   const [searchSaved, setSearchSaved] = useState(() => readStorage('sf-saved-searches', []))
   const [projectID, setProjectID] = useState('')
@@ -168,10 +177,22 @@ export function Intelligence() {
       const response = await request('/api/proxy/search/projects?q=' + encodeURIComponent(query.trim()) + '&limit=40&offset=0')
       const list = Array.isArray(response) ? response : (response.projects || response)
       const filtered = (Array.isArray(list) ? list : []).filter((item) => {
-        const owner = String(item.username || item.author || '').toLowerCase()
+        const owner = String(creatorName(item)).toLowerCase()
         const likes = Number(item.stats?.loves || item.loves || 0)
+        const views = Number(item.stats?.views || item.views || 0)
+        const shared = Date.parse(item.history?.shared || item.shared || '')
+        const after = sharedAfter ? Date.parse(sharedAfter + 'T00:00:00Z') : -Infinity
+        const before = sharedBefore ? Date.parse(sharedBefore + 'T23:59:59Z') : Infinity
+        const dateMatches = (!sharedAfter && !sharedBefore) || (Number.isFinite(shared) && shared >= after && shared <= before)
         return (!searchAuthor.trim() || owner.includes(searchAuthor.trim().toLowerCase()))
           && (!minLoves || likes >= Number(minLoves))
+          && (!minViews || views >= Number(minViews))
+          && dateMatches
+      })
+      filtered.sort((a, b) => {
+        if (projectSort === 'loves') return Number(b.stats?.loves || b.loves || 0) - Number(a.stats?.loves || a.loves || 0)
+        if (projectSort === 'recent') return Date.parse(b.history?.shared || b.shared || '') - Date.parse(a.history?.shared || a.shared || '')
+        return Number(b.stats?.views || b.views || 0) - Number(a.stats?.views || a.views || 0)
       })
       setSearchResults(filtered)
     } catch (err) { setError(err.message) } finally { setLoading(false) }
@@ -340,7 +361,7 @@ export function Intelligence() {
             {(dashboardModules.includes('trending') || dashboardModules.includes('activity')) && <div className="intel-two-column">
               {dashboardModules.includes('trending') && <div className="intel-panel">
                 <div className="intel-panel-title"><div><span className="eyebrow">POPULAR PROJECTS</span><h2>Trending radar</h2></div><button className="text-action" onClick={() => setTab('trending')}>See all ↗</button></div>
-                {trending.slice(0, 5).map((item) => <div className="intel-list-row" key={item.project.id}><div className="intel-list-copy"><ProjectLink project={item.project} /><small>by <Link to={'/users/' + item.project.author}>{item.project.author}</Link></small></div><strong>{formatCount(item.project.stats?.views)}</strong></div>)}
+                {trending.slice(0, 5).map((item) => <div className="intel-list-row" key={item.project.id}><div className="intel-list-copy"><ProjectLink project={item.project} /><small>by <Link to={'/users/' + creatorName(item.project)}>{creatorName(item.project)}</Link></small></div><strong>{formatCount(item.project.stats?.views)}</strong></div>)}
                 {!trending.length && <EmptyMessage title="Collecting the first baseline" detail="Refresh trending to capture the first project statistics." />}
               </div>}
               {dashboardModules.includes('activity') && <div className="intel-panel">
@@ -360,6 +381,10 @@ export function Intelligence() {
               <label className="intel-field intel-search-field"><span>Project keywords</span><input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="e.g. platformer, raycasting, art" /></label>
               <label className="intel-field"><span>Creator contains</span><input value={searchAuthor} onChange={(e) => setSearchAuthor(e.target.value)} placeholder="Username" /></label>
               <label className="intel-field"><span>Minimum loves</span><input type="number" min="0" value={minLoves} onChange={(e) => setMinLoves(e.target.value)} placeholder="Any" /></label>
+              <label className="intel-field"><span>Minimum views</span><input type="number" min="0" value={minViews} onChange={(e) => setMinViews(e.target.value)} placeholder="Any" /></label>
+              <label className="intel-field"><span>Shared after</span><input type="date" value={sharedAfter} onChange={(e) => setSharedAfter(e.target.value)} /></label>
+              <label className="intel-field"><span>Shared before</span><input type="date" value={sharedBefore} onChange={(e) => setSharedBefore(e.target.value)} /></label>
+              <label className="intel-field"><span>Sort results by</span><select value={projectSort} onChange={(e) => setProjectSort(e.target.value)}><option value="views">Most views</option><option value="loves">Most loves</option><option value="recent">Recently shared</option></select></label>
               <button className="button button-primary" type="submit"><Search size={15} /> Search</button>
               <button className="button button-secondary" type="button" onClick={saveSearch}><Bookmark size={15} /> Save</button>
             </form>
@@ -367,7 +392,7 @@ export function Intelligence() {
             <div className="intel-project-results">
               {searchResults.map((project) => <Link to={'/projects/' + project.id} className="intel-project-row" key={project.id}>
                 <img src={'https://uploads.scratch.mit.edu/get_image/project/' + project.id + '_144x108.png'} alt="" loading="lazy" />
-                <div><strong>{project.title || 'Untitled project'}</strong><small>by {project.username || project.author || 'Unknown'}</small><p>{String(project.description || '').slice(0, 130)}</p></div>
+                <div><strong>{project.title || 'Untitled project'}</strong><small>by {creatorName(project)}</small><p>{String(project.description || '').slice(0, 130)}</p></div>
                 <span><Heart size={13} /> {formatCount(project.stats?.loves)}</span>
               </Link>)}
               {!searchResults.length && <EmptyMessage title="Search Scratch projects" detail="Use keywords and optional creator or loves filters to narrow public search results." />}
@@ -379,7 +404,7 @@ export function Intelligence() {
           <div className="intel-content">
             <div className="intel-section-heading"><div><span className="eyebrow">DAILY DISCOVERIES</span><h2>Find something new</h2><p>A daily rotation from Scratch's live recent and popular project feeds. This is discovery, not a popularity ranking.</p></div><button className="button button-secondary compact-button" onClick={loadDiscoveries}><RefreshCw size={14} /> Refresh picks</button></div>
             {discoveryDate && <div className="intel-footnote">Daily selection · {discoveryDate} UTC · refreshed from Scratch's public feeds</div>}
-            <div className="intel-discovery-grid">{discoveries.map((item) => <article className="intel-discovery-card" key={item.project.id}><Link to={'/projects/' + item.project.id}><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_282x218.png'} alt="" loading="lazy" /></Link><div className="intel-discovery-copy"><span className="intel-discovery-source">{item.reason}</span><ProjectLink project={item.project} /><small>by <Link to={'/users/' + item.project.author}>{item.project.author}</Link></small><p>{String(item.project.description || '').slice(0, 105)}</p><div><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div></div></article>)}</div>
+            <div className="intel-discovery-grid">{discoveries.map((item) => <article className="intel-discovery-card" key={item.project.id}><Link to={'/projects/' + item.project.id}><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_282x218.png'} alt="" loading="lazy" /></Link><div className="intel-discovery-copy"><span className="intel-discovery-source">{item.reason}</span><ProjectLink project={item.project} /><small>by <Link to={'/users/' + creatorName(item.project)}>{creatorName(item.project)}</Link></small><p>{String(item.project.description || '').slice(0, 105)}</p><div><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div></div></article>)}</div>
             {!discoveries.length && !loading && <EmptyMessage title="No discoveries loaded" detail="Refresh to load today's recent and popular Scratch projects." />}
           </div>
         )}
@@ -388,7 +413,7 @@ export function Intelligence() {
           <div className="intel-content">
             <div className="intel-section-heading"><div><span className="eyebrow">TRENDING RADAR</span><h2>Projects gaining traction</h2><p>Scores are calculated from changes between saved snapshots, not guessed from popularity.</p></div><button className="button button-secondary compact-button" onClick={loadTrending}><RefreshCw size={14} /> Capture latest</button></div>
             <div className="intel-trend-list">
-              {trending.map((item, index) => <div className="intel-trend-row" key={item.project.id}><span className="intel-rank">{index + 1}</span><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_144x108.png'} alt="" loading="lazy" /><div className="intel-trend-copy"><ProjectLink project={item.project} /><small>by <Link to={'/users/' + item.project.author}>{item.project.author}</Link></small><div className="intel-deltas"><span><Eye size={12} /> {formatCount(item.project.stats?.views)} views</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)} loves</span><span><Star size={12} /> {formatCount(item.project.stats?.favorites)} favs</span></div></div><div className="intel-growth">{item.has_baseline ? <><strong>+{formatCount(item.delta_views)}</strong><small>views since capture</small></> : <><strong>Baseline</strong><small>collecting history</small></>}</div></div>)}
+              {trending.map((item, index) => <div className="intel-trend-row" key={item.project.id}><span className="intel-rank">{index + 1}</span><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_144x108.png'} alt="" loading="lazy" /><div className="intel-trend-copy"><ProjectLink project={item.project} /><small>by <Link to={'/users/' + creatorName(item.project)}>{creatorName(item.project)}</Link></small><div className="intel-deltas"><span><Eye size={12} /> {formatCount(item.project.stats?.views)} views</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)} loves</span><span><Star size={12} /> {formatCount(item.project.stats?.favorites)} favs</span></div></div><div className="intel-growth">{item.has_baseline ? <><strong>+{formatCount(item.delta_views)}</strong><small>views since capture</small></> : <><strong>Baseline</strong><small>collecting history</small></>}</div></div>)}
               {!trending.length && <EmptyMessage title="No trend data" detail="Refresh to fetch current popular projects." />}
             </div>
           </div>
@@ -407,7 +432,7 @@ export function Intelligence() {
           <div className="intel-content">
             <div className="intel-section-heading"><div><span className="eyebrow">SIDE BY SIDE</span><h2>Compare projects or users</h2><p>Compare two to five project IDs or Scratch usernames. User figures are explicitly labelled as samples.</p></div></div>
             <form className="intel-form" onSubmit={runCompare}><label className="intel-field"><span>Comparison type</span><select value={compareMode} onChange={(e) => { setCompareMode(e.target.value); setComparison([]) }}><option value="projects">Projects</option><option value="users">Users</option></select></label><label className="intel-field intel-grow"><span>{compareMode === 'users' ? 'Usernames' : 'Project IDs'}</span><input value={compareIDs} onChange={(e) => setCompareIDs(e.target.value)} placeholder={compareMode === 'users' ? 'griffpatch, griffpatch2' : '104, 123456, 987654'} /></label><button className="button button-primary" type="submit"><GitCompareArrows size={15} /> Compare</button></form>
-            {comparison.length > 0 && compareMode === 'projects' && <div className="intel-compare-grid">{comparison.map((item) => <div className="intel-compare-card" key={item.project.id}><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_144x108.png'} alt="" /><ProjectLink project={item.project} /><small>by {item.project.author}</small><Stat icon={Eye} label="Views" value={item.project.stats?.views} /><Stat icon={Heart} label="Loves" value={item.project.stats?.loves} /><Stat icon={Star} label="Favourites" value={item.project.stats?.favorites} /><Stat icon={RefreshCw} label="Remixes" value={item.project.stats?.remixes} /></div>)}</div>}
+            {comparison.length > 0 && compareMode === 'projects' && <div className="intel-compare-grid">{comparison.map((item) => <div className="intel-compare-card" key={item.project.id}><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_144x108.png'} alt="" /><ProjectLink project={item.project} /><small>by {creatorName(item.project)}</small><Stat icon={Eye} label="Views" value={item.project.stats?.views} /><Stat icon={Heart} label="Loves" value={item.project.stats?.loves} /><Stat icon={Star} label="Favourites" value={item.project.stats?.favorites} /><Stat icon={RefreshCw} label="Remixes" value={item.project.stats?.remixes} /></div>)}</div>}
             {comparison.length > 0 && compareMode === 'users' && <div className="intel-compare-grid">{comparison.map((item) => <div className="intel-compare-card" key={item.user.username}><div className="intel-user-compare-avatar">{item.user.username.slice(0, 1).toUpperCase()}</div><Link to={'/users/' + item.user.username}>@{item.user.username}</Link><Stat icon={Users} label="Followers sampled (max 25)" value={item.followers_sampled} /><Stat icon={Users} label="Following sampled (max 25)" value={item.following_sampled} /><Stat icon={Sparkles} label="Public projects sampled (max 40)" value={item.public_projects_sampled} /></div>)}</div>}
           </div>
         )}
@@ -434,7 +459,7 @@ export function Intelligence() {
           <div className="intel-content">
             <div className="intel-section-heading"><div><span className="eyebrow">PERSONAL DASHBOARD</span><h2>Watch projects and save searches</h2><p>Watchlists and saved searches are stored in this browser. Refresh captures the latest statistics.</p></div><button className="button button-secondary compact-button" onClick={refreshWatchlist}><RefreshCw size={14} /> Refresh all</button></div>
             <form className="intel-form" onSubmit={addToWatchlist}><label className="intel-field"><span>Project ID</span><input value={savedProjectID} onChange={(e) => setSavedProjectID(e.target.value)} inputMode="numeric" placeholder="Enter a project ID" /></label><button className="button button-primary" type="submit"><Plus size={15} /> Add to watchlist</button></form>
-            <div className="intel-watch-grid">{watchSnapshots.map((item) => <div className="intel-watch-card" key={item.id}><button className="intel-remove" onClick={() => removeWatch(item.id)} aria-label="Remove from watchlist"><X size={15} /></button><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.id + '_144x108.png'} alt="" /><ProjectLink project={item.project} /><small>by {item.project.author}</small><div className="intel-watch-metrics"><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div><small>{item.insight?.has_baseline ? (item.insight.delta_views > 0 ? 'Growth alert: +' + formatCount(item.insight.delta_views) + ' views since last capture' : 'No new views since last capture') : 'Collecting first baseline'}</small></div>)}</div>
+            <div className="intel-watch-grid">{watchSnapshots.map((item) => <div className="intel-watch-card" key={item.id}><button className="intel-remove" onClick={() => removeWatch(item.id)} aria-label="Remove from watchlist"><X size={15} /></button><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.id + '_144x108.png'} alt="" /><ProjectLink project={item.project} /><small>by {creatorName(item.project)}</small><div className="intel-watch-metrics"><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div><small>{item.insight?.has_baseline ? (item.insight.delta_views > 0 ? 'Growth alert: +' + formatCount(item.insight.delta_views) + ' views since last capture' : 'No new views since last capture') : 'Collecting first baseline'}</small></div>)}</div>
             {watchlist.length === 0 && <EmptyMessage title="Nothing watched yet" detail="Add a project ID to start tracking its public statistics." />}
             <div className="intel-panel intel-saved-list"><div className="intel-panel-title"><div><span className="eyebrow">SAVED SEARCHES</span><h2>Your shortcuts</h2></div></div>{searchSaved.map((item) => <div className="intel-list-row" key={item}><button className="intel-saved-query" onClick={() => { setQuery(item); setTab('search') }}>{item}</button><button className="intel-remove" onClick={() => setSearchSaved((items) => items.filter((value) => value !== item))} aria-label="Remove saved search"><X size={14} /></button></div>)}{!searchSaved.length && <p className="intel-footnote">Save a search from the Search tab to keep it here.</p>}</div>
           </div>

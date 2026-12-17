@@ -98,3 +98,8 @@ User comparison and history metrics are deliberately labelled as samples: follow
 - `POST /api/intelligence/forum-index?category=1&page=1&topic_page=1` indexes up to three topics from the selected category listing page and the chosen page inside each topic. Repeating with different `page` and `topic_page` values grows the archive while keeping each request bounded.
 
 The Insights overview can be customised by showing or hiding quick tools, trending radar and the community timeline. Preferences, watchlists and saved searches are stored locally in the browser.
+
+
+Project search supports keyword, creator substring, minimum loves/views, shared-date range and sort order (views, loves or recently shared). Forum archive searches can be narrowed by author and category, including searches with only filters and no keyword text.
+
+Forum index batches persist once per batch rather than rewriting the JSON index for each individual post. Re-indexing the same topic/post replaces its stored document instead of creating a duplicate.
