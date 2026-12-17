@@ -389,3 +389,49 @@ img { display: block; max-width: 100%; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Scratch forum BBCode rendering */
+.post-content .bbcode-quote {
+  margin: 14px 0;
+  padding: 12px 15px;
+  border-left: 3px solid var(--brand);
+  border-radius: 0 10px 10px 0;
+  background: var(--surface-muted, rgba(127, 127, 127, .08));
+}
+.post-content .bbcode-quote cite {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+.post-content .bbcode-code {
+  overflow-x: auto;
+  margin: 13px 0;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre;
+}
+.post-content .bbcode-code code { font-family: inherit; }
+.post-content .bbcode-center { text-align: center; }
+.post-content .bbcode-left { text-align: left; }
+.post-content .bbcode-right { text-align: right; }
+.post-content .bbcode-image {
+  display: block;
+  max-width: min(100%, 640px);
+  max-height: 520px;
+  margin: 12px 0;
+  border-radius: 9px;
+  object-fit: contain;
+}
+.post-content ul, .post-content ol { padding-left: 24px; margin: 10px 0; }
+.post-content li { margin: 4px 0; }
+.post-content hr { border: 0; border-top: 1px solid var(--border); margin: 16px 0; }
+.post-content a { overflow-wrap: anywhere; }

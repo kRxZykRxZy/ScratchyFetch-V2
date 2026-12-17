@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { AlertCircle, ArrowLeft, ArrowRight, Bug, Code2, Lightbulb, MessageCircle, MessageSquare, Palette, Users, LoaderCircle, ExternalLink } from 'lucide-react'
-import { formatDate, getForumCategories, getForumTopic, getForumTopics, linkify } from '../lib/api'
+import { formatDate, getForumCategories, getForumTopic, getForumTopics, renderBBCode } from '../lib/api'
 
 function categoryIcon(name) {
   const value = (name || '').toLowerCase()
@@ -249,7 +249,7 @@ export function Forums() {
                         <div><Link to={'/users/' + encodeURIComponent(author)}>{author}</Link><span>Post #{post.post_number || index + 1}</span></div>
                         <time>{formatDate(post.date_created)}</time>
                       </div>
-                      <div className="rich-text post-content" dangerouslySetInnerHTML={{ __html: linkify(post.content || '') }} />
+                      <div className="rich-text post-content" dangerouslySetInnerHTML={{ __html: renderBBCode(post.content || '') }} />
                     </article>
                   )
                 })}

@@ -54,21 +54,107 @@ export const incrementProjectView = (id) => fetch('/api/views/' + encodeURICompo
   return response.json()
 })
 
-// Escape all upstream text before adding only the links generated here.
-export function linkify(value) {
-  if (value == null) return ''
-
-  const escaped = String(value).replace(/[&<>"']/g, (character) => ({
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
     '<': '&lt;',
     '>': '&gt;',
     '"': '&quot;',
     "'": '&#39;',
   })[character])
+}
 
+function safeURL(value) {
+  const candidate = String(value || '').trim().replace(/^&amp;/i, '&')
+  if (!candidate || /[\u0000-\u001f]/.test(candidate)) return ''
+  try {
+    const parsed = new URL(candidate, 'https://scratch.mit.edu')
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? escapeHTML(candidate) : ''
+  } catch {
+    return ''
+  }
+}
+
+// Converts Scratch/DjangoBB-style BBCode to a deliberately small, safe HTML
+// subset. Unknown tags remain visible as text instead of being interpreted.
+export function renderBBCode(value) {
+  if (value == null) return ''
+  let html = escapeHTML(value).replace(/\r\n?/g, '\n')
+
+  html = html.replace(/\[code\]([\s\S]*?)\[\/code\]/gi, (_, code) =>
+    '<pre class="bbcode-code"><code>' + code + '</code></pre>',
+  )
+  html = html.replace(/\[quote(?:=([^\]]*))?\]([\s\S]*?)\[\/quote\]/gi, (_, author, quote) =>
+    '<blockquote class="bbcode-quote">' + (author ? '<cite>' + author + '</cite>' : '') + quote + '</blockquote>',
+  )
+
+  const pairedTags = [
+    ['b', 'strong'], ['i', 'em'], ['u', 'u'], ['s', 's'],
+    ['strike', 's'], ['sub', 'sub'], ['sup', 'sup'],
+    ['center', 'div class="bbcode-center"'], ['left', 'div class="bbcode-left"'],
+    ['right', 'div class="bbcode-right"'],
+  ]
+  for (const [tag, output] of pairedTags) {
+    const opening = output.startsWith('div ') ? '<' + output + '>' : '<' + output + '>'
+    const closing = output.startsWith('div ') ? '</div>' : '</' + output + '>'
+    const expression = new RegExp('\\[' + tag + '\\]([\\s\\S]*?)\\[\\/' + tag + '\\]', 'gi')
+    html = html.replace(expression, (_, content) => opening + content + closing)
+  }
+
+  html = html.replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/gi, (_, color, content) => {
+    const safeColor = /^#[0-9a-f]{3,8}$/i.test(color) || /^[a-z]{3,20}$/i.test(color)
+      ? color
+      : ''
+    return safeColor ? '<span style="color:' + safeColor + '">' + content + '</span>' : content
+  })
+  html = html.replace(/\[size=(\d{1,2})\]([\s\S]*?)\[\/size\]/gi, (_, size, content) => {
+    const pixels = Math.max(8, Math.min(32, Number(size) * 2))
+    return '<span style="font-size:' + pixels + 'px">' + content + '</span>'
+  })
+
+  html = html.replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (_, href, label) => {
+    const safe = safeURL(href)
+    return safe ? '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label
+  })
+  html = html.replace(/\[url\]([\s\S]*?)\[\/url\]/gi, (_, raw) => {
+    const href = raw.replace(/<[^>]*>/g, '').trim()
+    const safe = safeURL(href)
+    return safe ? '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + raw + '</a>' : raw
+  })
+  html = html.replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (_, raw) => {
+    const safe = safeURL(raw.replace(/<[^>]*>/g, '').trim())
+    return safe ? '<img class="bbcode-image" src="' + safe + '" alt="" loading="lazy" referrerpolicy="no-referrer">' : ''
+  })
+
+  html = html.replace(/\[list\]([\s\S]*?)\[\/list\]/gi, (_, items) => {
+    const listItems = items.split(/\[\*\]/i).map((item) => item.trim()).filter(Boolean)
+    return '<ul>' + listItems.map((item) => '<li>' + item + '</li>').join('') + '</ul>'
+  })
+  html = html.replace(/\[list=1\]([\s\S]*?)\[\/list\]/gi, (_, items) => {
+    const listItems = items.split(/\[\*\]/i).map((item) => item.trim()).filter(Boolean)
+    return '<ol>' + listItems.map((item) => '<li>' + item + '</li>').join('') + '</ol>'
+  })
+  html = html.replace(/\[\*\]/g, '<br>• ')
+  html = html.replace(/\[hr\]/gi, '<hr>')
+  html = html.replace(/\n/g, '<br>')
+  html = html.replace(/(https?:\/\/[^\s<]+)|@([a-zA-Z0-9_.-]+)/g, (match, url, mention) => {
+    if (url) {
+      const safe = safeURL(url)
+      return safe ? '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' : match
+    }
+    return '<a href="/users/' + encodeURIComponent(mention) + '">@' + mention + '</a>'
+  })
+  return html
+}
+
+// Escape upstream text before adding only generated links.
+export function linkify(value) {
+  if (value == null) return ''
+  const escaped = escapeHTML(value)
   return escaped.replace(/(https?:\/\/[^\s<]+)|@([a-zA-Z0-9_.-]+)/g, (match, url, mention) => {
     if (url) {
-      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>'
+      const safe = safeURL(url)
+      return safe ? '<a href="' + safe + '" target="_blank" rel="noopener noreferrer">' + url + '</a>' : match
     }
     return '<a href="/users/' + encodeURIComponent(mention) + '">@' + mention + '</a>'
   })
