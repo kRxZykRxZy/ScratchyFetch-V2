@@ -1,258 +1,179 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ArrowLeft, ExternalLink, Eye, Heart, Bookmark, MessageCircle, Maximize2, LoaderCircle, Play, UserRound } from 'lucide-react'
 import { useProject } from '../hooks/useProject'
-import { incrementProjectView, linkify } from '../lib/api'
-import { User, Clock, Heart, Eye, MessageCircle, ExternalLink, Loader2, Maximize } from 'lucide-react'
+import { formatCount, formatDate, getProjectComments, incrementProjectView, linkify } from '../lib/api'
+
+function Avatar({ user, size = 'normal' }) {
+  const identifier = user?.id || user?.username || 'unknown'
+  return (
+    <img
+      className={'avatar' + (size === 'small' ? ' small' : '')}
+      src={'https://uploads.scratch.mit.edu/get_image/user/' + identifier + '_100x100.png'}
+      alt=""
+      loading="lazy"
+      onError={(event) => {
+        event.currentTarget.onerror = null
+        event.currentTarget.src = 'https://scratch.mit.edu/settings/images/default-avatar.png'
+      }}
+    />
+  )
+}
 
 export function ProjectView() {
   const { id } = useParams()
   const navigate = useNavigate()
   const { project, loading, error } = useProject(id)
-  const [views, setViews] = useState(0)
+  const [localViews, setLocalViews] = useState(0)
   const [comments, setComments] = useState([])
   const [commentPage, setCommentPage] = useState(1)
   const [commentsLoading, setCommentsLoading] = useState(false)
   const [hasMoreComments, setHasMoreComments] = useState(true)
+  const [commentsError, setCommentsError] = useState('')
 
-  const isDark = document.documentElement.classList.contains('dark')
+  const loadComments = useCallback(async (page = 1, replace = false) => {
+    setCommentsLoading(true)
+    setCommentsError('')
+    try {
+      const response = await getProjectComments(id, page, 20)
+      const nextComments = Array.isArray(response.data) ? response.data : response.data?.comments || []
+      setComments((current) => replace ? nextComments : current.concat(nextComments))
+      setHasMoreComments(nextComments.length === 20)
+      setCommentPage(page + 1)
+    } catch (err) {
+      setCommentsError(err.response?.data?.error || err.message || 'Comments are temporarily unavailable.')
+    } finally {
+      setCommentsLoading(false)
+    }
+  }, [id])
 
   useEffect(() => {
-    incrementProjectView(id).then((data) => setViews(data.views)).catch(() => {})
+    let active = true
+    incrementProjectView(id).then((data) => {
+      if (active) setLocalViews(Number(data.views) || 0)
+    }).catch(() => {})
+    return () => { active = false }
   }, [id])
 
   useEffect(() => {
     setComments([])
     setCommentPage(1)
     setHasMoreComments(true)
-    loadComments()
-  }, [id])
-
-  const loadComments = async () => {
-    if (commentsLoading || !hasMoreComments) return
-    setCommentsLoading(true)
-    try {
-      const res = await fetch(`/api/proxy/projects/${id}/comments?page=${commentPage}&limit=20`)
-      const data = await res.json()
-      const newComments = Array.isArray(data) ? data : data.comments || []
-      setComments((prev) => [...prev, ...newComments])
-      setHasMoreComments(newComments.length === 20)
-      setCommentPage((prev) => prev + 1)
-    } catch (e) {
-      console.error(e)
-    } finally {
-      setCommentsLoading(false)
-    }
-  }
+    loadComments(1, true)
+  }, [loadComments])
 
   if (loading) {
-    return (
-      <div className={`min-h-screen flex items-center justify-center ${isDark ? 'bg-slate-900' : ''}`}>
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-scratch-orange"></div>
-      </div>
-    )
+    return <section className="page"><div className="container"><div className="loading-message"><LoaderCircle className="spin" size={24} /> Loading project…</div></div></section>
   }
 
   if (error || !project) {
     return (
-      <div className={`min-h-screen flex flex-col items-center justify-center text-center p-4 ${isDark ? 'bg-slate-900 text-white' : ''}`}>
-        <h1 className="text-2xl font-bold text-scratch-orange">Project Not Found</h1>
-        <p className={`mt-2 ${isDark ? 'text-gray-400' : 'text-gray-600'}`}>{error?.message || 'Unable to load project'}</p>
-        <button
-          onClick={() => navigate('/explore')}
-          className="mt-4 px-6 py-2 bg-scratch-orange text-white rounded-full hover:bg-scratch-orange/90 transition-colors"
-        >
-          Browse Projects
-        </button>
-      </div>
+      <section className="page"><div className="container">
+        <div className="empty-state">
+          <div className="empty-icon"><Play size={25} /></div>
+          <h1>Project unavailable</h1>
+          <p>{error?.message || 'This project could not be found.'}</p>
+          <button className="button button-primary" type="button" onClick={() => navigate('/explore')}><ArrowLeft size={16} /> Back to explore</button>
+        </div>
+      </div></section>
     )
   }
 
   const author = project.author?.username || 'unknown'
-  const thumbnailUrl = `https://uploads.scratch.mit.edu/projects/thumbnails/${project.id}.png`
-  const turboWarpUrl = `https://turbowarp.org/${id}/embed`
-  const scratchUrl = `https://scratch.mit.edu/projects/${id}/`
-
-  const loves = project.stats?.loves || 0
-  const favorites = project.stats?.favorites || 0
+  const scratchUrl = 'https://scratch.mit.edu/projects/' + id + '/'
+  const turboWarpUrl = 'https://turbowarp.org/' + id + '/embed'
+  const views = project.stats?.views || localViews
+  const loves = project.stats?.loves || project.loves || 0
+  const favorites = project.stats?.favorites || project.favorites || 0
 
   return (
-    <div className={`min-h-screen ${isDark ? 'bg-slate-900 text-white' : 'bg-gray-50'}`}>
-      <header className={`bg-white border-b ${isDark ? 'bg-slate-800 border-slate-700' : ''}`}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
-          <button
-            onClick={() => navigate(-1)}
-            className={`flex items-center gap-2 text-scratch-orange hover:text-scratch-orange/80 ${isDark ? 'text-scratch-orange/90' : ''}`}
-          >
-            <span className="text-[24px]">←</span>
-            <span className="font-medium">Back to browsing</span>
-          </button>
-        </div>
-      </header>
+    <section className="page">
+      <div className="container">
+        <button className="back-link" type="button" onClick={() => navigate(-1)}><ArrowLeft size={16} /> Back</button>
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7">
-            <div className={`rounded-xl shadow-lg border overflow-hidden ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
-              <div className="relative w-full h-[500px] bg-black">
+        <div className="project-layout">
+          <div className="project-main-column">
+            <div className="player-card">
+              <div className="player-topline"><span><span className="status-dot" /> TurboWarp player</span><a href={scratchUrl} target="_blank" rel="noopener noreferrer">Open on Scratch <ExternalLink size={14} /></a></div>
+              <div className="player-frame">
                 <iframe
                   src={turboWarpUrl}
-                  className="w-full h-full"
-                  title="Project Player"
-                  allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
+                  title="TurboWarp Scratch project player"
+                  allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
                   sandbox="allow-same-origin allow-scripts allow-popups allow-forms"
                 />
-                <div className="absolute top-4 left-4 z-10 flex items-center gap-2 bg-white/90 backdrop-blur px-3 py-1.5 rounded-full shadow-md">
-                  <div className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
-                  <span className="text-sm font-medium text-gray-700">Running on TurboWarp</span>
-                </div>
               </div>
-              <div className="p-4">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h1 className={`text-2xl font-bold mb-1 ${isDark ? 'text-white' : 'text-gray-900'}`}>{project.title}</h1>
-                    <p className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-                      by{' '}
-                      <Link
-                        to={`/users/${author}`}
-                        className="font-medium text-scratch-orange hover:underline"
-                      >
-                        {author}
-                      </Link>
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <button className="flex items-center gap-2 p-2.5 bg-scratch-orange text-white rounded-lg hover:bg-scratch-orange/90 transition-colors">
-                      <Heart className="w-4 h-4" />
-                      <span className="hidden sm:inline">Love it</span>
-                    </button>
-                    <a
-                      href={scratchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-2 p-2.5 border rounded-lg text-sm hover:bg-gray-50 transition-colors"
-                    >
-                      <ExternalLink className="w-4 h-4" />
-                      <span className="hidden sm:inline">Open in Scratch</span>
-                    </a>
-                    <button
-                      onClick={() => {
-                        const iframe = document.querySelector('iframe[title="Project Player"]')
-                        if (iframe?.requestFullscreen) {
-                          iframe.requestFullscreen()
-                        }
-                      }}
-                      className="flex items-center gap-2 p-2.5 border rounded-lg text-sm hover:bg-gray-50 transition-colors"
-                    >
-                      <Maximize className="w-4 h-4" />
-                      <span className="hidden sm:inline">Fullscreen</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 space-y-6">
-            <div className={`rounded-xl shadow border p-5 ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
-              <h2 className={`font-semibold mb-4 flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-                <Eye className="w-4 h-4 text-scratch-orange" />
-                Project Stats
-              </h2>
-              <div className="grid grid-cols-2 gap-4">
-                <div className={`bg-gray-50 rounded-lg p-4 ${isDark ? 'bg-slate-700' : ''}`}>
-                  <div className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>{project.stats?.views || 0}</div>
-                  <div className={`text-xs uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Views</div>
-                </div>
-                <div className={`bg-gray-50 rounded-lg p-4 ${isDark ? 'bg-slate-700' : ''}`}>
-                  <div className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>{loves}</div>
-                  <div className={`text-xs uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Loves</div>
-                </div>
-                <div className={`bg-gray-50 rounded-lg p-4 col-span-2 ${isDark ? 'bg-slate-700' : ''}`}>
-                  <div className={`text-2xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>{favorites}</div>
-                  <div className={`text-xs uppercase tracking-wider ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>Favorites</div>
-                </div>
-              </div>
-            </div>
-
-            <div className={`rounded-xl shadow border p-5 ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
-              <h2 className={`font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Description</h2>
-              <div
-                className={`text-sm leading-relaxed whitespace-pre-line break-words overflow-wrap-anywhere ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                dangerouslySetInnerHTML={{ __html: linkify(project.description || 'No description provided.') }}
-              />
-            </div>
-
-            {(project.instructions || project.instructions === '') && (
-              <div className={`rounded-xl shadow border p-5 ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
-                <h2 className={`font-semibold mb-3 ${isDark ? 'text-white' : 'text-gray-900'}`}>Instructions</h2>
-                <div
-                  className={`text-sm leading-relaxed whitespace-pre-line break-words overflow-wrap-anywhere ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                  dangerouslySetInnerHTML={{ __html: linkify(project.instructions) }}
-                />
-              </div>
-            )}
-
-            <div className={`rounded-xl shadow border p-5 ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
-              <a
-                href={scratchUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full flex items-center justify-center gap-2 px-4 py-3 border rounded-lg text-scratch-orange font-semibold hover:bg-gray-50 transition-colors"
-              >
-                <ExternalLink className="w-4 h-4" />
-                View on Scratch Website
-              </a>
-            </div>
-          </div>
-        </div>
-
-        <div className={`mt-12 rounded-xl shadow border overflow-hidden ${isDark ? 'bg-slate-800 border-slate-700' : 'bg-white border-gray-200'}`}>
-          <div className={`p-6 border-b ${isDark ? 'border-slate-700' : 'border-gray-200'}`}>
-            <h2 className={`font-semibold flex items-center gap-2 ${isDark ? 'text-white' : 'text-gray-900'}`}>
-              <MessageCircle className="w-4 h-4 text-scratch-orange" />
-              Comments ({comments.length})
-            </h2>
-          </div>
-          <div className="p-4 space-y-4 max-h-96 overflow-y-auto">
-            {comments.length === 0 && (
-              <p className={`text-center text-sm ${isDark ? 'text-gray-500' : 'text-gray-500'} italic`}>
-                No comments yet.
-              </p>
-            )}
-            {comments.map((comment) => (
-              <div key={comment.id} className="flex gap-3">
-                <img
-                  src={`https://uploads.scratch.mit.edu/get_image/user/${comment.author?.id || comment.author?.username || ''}_100x100.png`}
-                  alt={comment.author?.username || 'user'}
-                  className="w-8 h-8 rounded-full object-cover"
-                  onError={(e) => { e.target.src = 'https://scratch.mit.edu/settings/images/default-avatar.png' }}
-                />
+              <div className="project-title-row">
                 <div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-medium text-scratch-orange">{comment.author?.username || 'Unknown'}</span>
-                    <span className="text-xs text-gray-500">{new Date(comment.datetime || 0).toLocaleDateString()}</span>
-                  </div>
-                  <div
-                    className={`text-sm ${isDark ? 'text-gray-300' : 'text-gray-700'}`}
-                    dangerouslySetInnerHTML={{ __html: linkify(comment.content || '') }}
-                  />
+                  <h1>{project.title || 'Untitled project'}</h1>
+                  <Link to={'/users/' + encodeURIComponent(author)} className="author-inline"><UserRound size={15} /> {author}</Link>
                 </div>
+                <a className="button button-secondary compact-button" href={scratchUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={15} /> View on Scratch</a>
               </div>
-            ))}
+            </div>
+
+            <div className="surface-card project-description-card">
+              <div className="card-heading"><h2>About this project</h2></div>
+              <div className="rich-text" dangerouslySetInnerHTML={{ __html: linkify(project.description || 'No description provided.') }} />
+              {project.instructions && (
+                <div className="instructions-block">
+                  <h3>Instructions</h3>
+                  <div className="rich-text" dangerouslySetInnerHTML={{ __html: linkify(project.instructions) }} />
+                </div>
+              )}
+            </div>
+
+            <div className="surface-card comments-card">
+              <div className="card-heading"><div><h2>Comments</h2><p>{comments.length.toLocaleString()} loaded from Scratch</p></div><MessageCircle size={19} /></div>
+              {commentsError && <p className="inline-error">{commentsError}</p>}
+              {comments.length === 0 && !commentsLoading ? (
+                <div className="empty-inline">No comments to show yet.</div>
+              ) : (
+                <div className="comment-list">
+                  {comments.map((comment) => {
+                    const commentAuthor = comment.author?.username || 'unknown'
+                    return (
+                      <article className="comment-item" key={comment.id}>
+                        <Avatar user={comment.author} size="small" />
+                        <div className="comment-content">
+                          <div className="comment-meta"><Link to={'/users/' + encodeURIComponent(commentAuthor)}>{commentAuthor}</Link><time>{formatDate(comment.datetime)}</time></div>
+                          <div className="rich-text" dangerouslySetInnerHTML={{ __html: linkify(comment.content || '') }} />
+                        </div>
+                      </article>
+                    )
+                  })}
+                </div>
+              )}
+              {hasMoreComments && (
+                <button className="load-more-button" type="button" onClick={() => loadComments(commentPage)} disabled={commentsLoading}>
+                  {commentsLoading ? <><LoaderCircle className="spin" size={16} /> Loading comments…</> : 'Load more comments'}
+                </button>
+              )}
+            </div>
           </div>
-          {hasMoreComments && (
-            <button
-              onClick={loadComments}
-              disabled={commentsLoading}
-              className={`w-full px-4 py-3 border border-dashed rounded-lg text-sm transition-colors ${
-                isDark ? 'border-slate-600 text-gray-300 hover:bg-slate-700' : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-              }`}
-            >
-              {commentsLoading ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : ''} Load more comments
-            </button>
-          )}
+
+          <aside className="project-sidebar">
+            <div className="surface-card">
+              <div className="card-heading"><h2>Project stats</h2><Eye size={18} /></div>
+              <div className="project-stat-grid">
+                <div className="project-stat"><strong>{formatCount(views)}</strong><span><Eye size={14} /> Views</span></div>
+                <div className="project-stat"><strong>{formatCount(loves)}</strong><span><Heart size={14} /> Loves</span></div>
+                <div className="project-stat"><strong>{formatCount(favorites)}</strong><span><Bookmark size={14} /> Favorites</span></div>
+              </div>
+              <p className="stats-footnote">Statistics supplied by Scratch.</p>
+            </div>
+            <div className="surface-card">
+              <div className="card-heading"><h2>Play anywhere</h2><Play size={18} /></div>
+              <p className="card-copy">This project runs inside the page using the TurboWarp player.</p>
+              <button className="button button-secondary full-button" type="button" onClick={() => {
+                const frame = document.querySelector('.player-frame iframe')
+                frame?.requestFullscreen?.()
+              }}><Maximize2 size={16} /> Fullscreen player</button>
+            </div>
+          </aside>
         </div>
       </div>
-    </div>
+    </section>
   )
 }

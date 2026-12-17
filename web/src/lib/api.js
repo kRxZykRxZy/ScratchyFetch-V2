@@ -4,73 +4,80 @@ const API_BASE = '/api/proxy'
 
 const api = axios.create({
   baseURL: API_BASE,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  timeout: 20000,
+  headers: { 'Content-Type': 'application/json' },
 })
 
-// Add response logging in development
 if (import.meta.env.DEV) {
   api.interceptors.response.use(
     (response) => response,
     (error) => {
-      console.warn('API Error:', error.config?.method?.toUpperCase(), error.config?.url, error.message)
+      console.warn('ScratchyFetch API error:', error.config?.method?.toUpperCase(), error.config?.url, error.message)
       return Promise.reject(error)
     },
   )
 }
 
-// --- Users ---
-export const getUser = (username) => api.get(`/users/${encodeURIComponent(username)}`)
-export const getUserProjects = (username, offset = 0) => api.get(`/users/${encodeURIComponent(username)}/projects?offset=${offset}&limit=40`)
-export const getUserStudios = (username) => api.get(`/users/${encodeURIComponent(username)}/studios`)
-export const getUserFavorites = (username) => api.get(`/users/${encodeURIComponent(username)}/favorites`)
-export const getUserFollowing = (username) => api.get(`/users/${encodeURIComponent(username)}/following`)
-export const getUserFollowers = (username) => api.get(`/users/${encodeURIComponent(username)}/followers`)
+// Users
+export const getUser = (username) => api.get('/users/' + encodeURIComponent(username))
+export const getUserProjects = (username, offset = 0) => api.get('/users/' + encodeURIComponent(username) + '/projects?offset=' + offset + '&limit=40')
+export const getUserStudios = (username) => api.get('/users/' + encodeURIComponent(username) + '/studios')
+export const getUserFavorites = (username) => api.get('/users/' + encodeURIComponent(username) + '/favorites')
+export const getUserFollowing = (username) => api.get('/users/' + encodeURIComponent(username) + '/following')
+export const getUserFollowers = (username) => api.get('/users/' + encodeURIComponent(username) + '/followers')
 
-// --- Projects ---
-export const getProject = (id) => api.get(`/projects/${id}`)
-export const getProjectComments = (id, page = 1, limit = 20) => api.get(`/projects/${id}/comments?page=${page}&limit=${limit}`)
-export const getProjectRemixes = (id, page = 1) => api.get(`/projects/${id}/remixes?page=${page}`)
-export const getProjectStudios = (id) => api.get(`/projects/${id}/studios`)
-export const exploreProjects = (mode = 'popular', limit = 40, offset = 0) =>
-  api.get(`/explore/projects?mode=${mode}&limit=${limit}&offset=${offset}`)
-export const searchProjects = (q, limit = 40, offset = 0) =>
-  api.get(`/search/projects?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}`)
+// Projects
+export const getProject = (id) => api.get('/projects/' + encodeURIComponent(id))
+export const getProjectComments = (id, page = 1, limit = 20) => api.get('/projects/' + encodeURIComponent(id) + '/comments?page=' + page + '&limit=' + limit)
+export const getProjectRemixes = (id, page = 1) => api.get('/projects/' + encodeURIComponent(id) + '/remixes?page=' + page)
+export const getProjectStudios = (id) => api.get('/projects/' + encodeURIComponent(id) + '/studios')
+export const exploreProjects = (mode = 'popular', limit = 40, offset = 0) => api.get('/explore/projects?mode=' + encodeURIComponent(mode) + '&limit=' + limit + '&offset=' + offset)
+export const searchProjects = (query, limit = 40, offset = 0) => api.get('/search/projects?q=' + encodeURIComponent(query) + '&limit=' + limit + '&offset=' + offset)
 
-// --- Studios ---
-export const getStudio = (id) => api.get(`/studios/${id}`)
-export const getStudioProjects = (id) => api.get(`/studios/${id}/projects`)
+// Studios
+export const getStudio = (id) => api.get('/studios/' + encodeURIComponent(id))
+export const getStudioProjects = (id) => api.get('/studios/' + encodeURIComponent(id) + '/projects')
 
-// --- Forums ---
-export const getForums = () => api.get(`/forums/topics`)
-export const getForumTopic = (id) => api.get(`/forums/topics/${id}`)
+// Forums use the Go proxy's HTML scraper.
+export const getForumCategories = () => api.get('/forums/')
+export const getForumTopics = (category, page = 1, limit = 20) => api.get('/forums/' + encodeURIComponent(category) + '?page=' + page + '&limit=' + limit)
+export const getForumTopic = (category, topicId, page = 1, limit = 20) => api.get('/forums/' + encodeURIComponent(category) + '/' + encodeURIComponent(topicId) + '?page=' + page + '&limit=' + limit)
 
-// --- Views (local backend) ---
-export const incrementProjectView = (id) => fetch(`/api/views/${id}`, { method: 'POST' }).then((r) => r.json())
+// Local view counter.
+export const incrementProjectView = (id) => fetch('/api/views/' + encodeURIComponent(id), { method: 'POST' }).then(async (response) => {
+  if (!response.ok) throw new Error('View counter request failed')
+  return response.json()
+})
 
-// Linkify: converts URLs and @username mentions to clickable links
-export function linkify(text) {
-  if (!text) return text
+// Escape all upstream text before adding only the links generated here.
+export function linkify(value) {
+  if (value == null) return ''
 
-  const urlPattern = /(https?:\/\/[^\s<]+)/gi
-  const mentionPattern = /@([a-zA-Z0-9_.-]+)/g
+  const escaped = String(value).replace(/[&<>"']/g, (character) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;',
+  })[character])
 
-  let result = text.replace(urlPattern, (url) => {
-    return `<a href="${url}" target="_blank" rel="noopener noreferrer" class="text-scratch-orange underline hover:text-scratch-orange/80">${url}</a>`
-  })
-
-  result = result.replace(/(<a[^>]*>)([\s\S]*?)(<\/a>)|@([a-zA-Z0-9_.-]+)/g, (match, openTag, innerContent, closeTag, mention) => {
-    if (openTag && innerContent && closeTag) {
-      return match
+  return escaped.replace(/(https?:\/\/[^\s<]+)|@([a-zA-Z0-9_.-]+)/g, (match, url, mention) => {
+    if (url) {
+      return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>'
     }
-    if (mention) {
-      return `<a href="/users/${mention}" class="text-scratch-orange underline hover:text-scratch-orange/80">@${mention}</a>`
-    }
-    return match
+    return '<a href="/users/' + encodeURIComponent(mention) + '">@' + mention + '</a>'
   })
+}
 
-  return result
+export function formatDate(value) {
+  if (!value) return 'Date unavailable'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return 'Date unavailable'
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' }).format(date)
+}
+
+export function formatCount(value) {
+  return new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 }).format(Number(value) || 0)
 }
 
 export default api

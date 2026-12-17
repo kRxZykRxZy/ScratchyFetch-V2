@@ -1,10 +1,19 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ScratchyFetch - View Everything Scratch</title>
+    <meta name="theme-color" content="#f6f7f9" />
+    <meta name="description" content="Explore Scratch projects, creators and community forums. Play projects with the TurboWarp player." />
+    <title>ScratchyFetch — Explore Scratch</title>
+    <script>
+      try {
+        const savedTheme = localStorage.getItem('scratchyfetch-theme')
+        const dark = savedTheme ? savedTheme === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches
+        if (dark) document.documentElement.classList.add('dark')
+      } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

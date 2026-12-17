@@ -1,132 +1,113 @@
-import React from 'react'
-import { Link, useLocation } from 'react-router-dom'
-import { Search, Cloud, MessageCircle, Activity, Moon, Sun, Menu, X } from 'lucide-react'
+import { useState } from 'react'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { Search, Sun, Moon, Menu, X, MessageCircle, Compass, House, ArrowRight } from 'lucide-react'
+import { useTheme } from '../context/ThemeContext'
+
+const links = [
+  { to: '/', label: 'Home', icon: House, end: true },
+  { to: '/explore', label: 'Explore', icon: Compass },
+  { to: '/forums', label: 'Forums', icon: MessageCircle },
+]
 
 export function Navbar() {
-  const location = useLocation()
-  const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false)
-  const [searchQuery, setSearchQuery] = React.useState('')
+  const navigate = useNavigate()
+  const { isDark, toggleTheme } = useTheme()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [query, setQuery] = useState('')
 
-  const isDark = document.documentElement.classList.contains('dark')
+  function submitSearch(event) {
+    event.preventDefault()
+    const value = query.trim()
+    navigate(value ? '/explore?q=' + encodeURIComponent(value) : '/explore')
+    setMenuOpen(false)
+  }
 
-  const navLinks = [
-    { href: '/', label: 'Home', icon: Cloud },
-    { href: '/explore', label: 'Explore', icon: Search },
-    { href: '/forums', label: 'Forums', icon: MessageCircle },
-    { href: '/activity', label: 'Activity', icon: Activity },
-  ]
+  function closeMenu() {
+    setMenuOpen(false)
+  }
 
   return (
-    <nav className={`fixed top-0 w-full z-50 border-b ${
-      isDark ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-gray-200 text-gray-900'
-    }`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <Link to="/" className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-scratch-orange rounded-lg flex items-center justify-center shadow-lg">
-              <span className="text-white font-bold text-sm">S</span>
-            </div>
-            <span className={`font-bold text-xl tracking-tight ${isDark ? 'text-white' : 'text-scratch-orange'}`}>
-            </span>{' '}
-            <span className="font-bold text-xl tracking-tight text-gray-900">ScratchyFetch</span>
-          </Link>
+    <header className="site-nav">
+      <div className="container nav-inner">
+        <Link to="/" className="brand" aria-label="ScratchyFetch home" onClick={closeMenu}>
+          <span className="brand-mark">S</span>
+          <span className="brand-word">ScratchyFetch</span>
+        </Link>
 
-          {/* Desktop nav */}
-          <div className="hidden md:flex items-center gap-8">
-            <div className="flex items-center gap-4">
-              {navLinks.map((link) => (
-                <Link
-                  key={link.href}
-                  to={link.href}
-                  className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                    location.pathname === link.href
-                      ? (isDark ? 'bg-slate-800 text-white' : 'bg-scratch-orange text-white')
-                      : (isDark ? 'text-gray-300 hover:bg-slate-800 hover:text-white' : 'text-gray-600 hover:bg-gray-100 hover:text-scratch-orange')
-                  }`}
-                >
-                  <link.icon className="w-4 h-4" />
-                  {link.label}
-                </Link>
-              ))}
-              <button
-                onClick={() => document.documentElement.classList.toggle('dark')}
-                className="p-2 rounded-md text-sm transition-colors"
-                title={isDark ? 'Light mode' : 'Dark mode'}
+        <nav className="nav-links" aria-label="Main navigation">
+          {links.map((item) => {
+            const Icon = item.icon
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => 'nav-link' + (isActive ? ' active' : '')}
               >
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
-            <div className="relative w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4" />
-              <input
-                type="text"
-                placeholder="Search projects..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyPress={(e) => e.key === 'Enter' && searchQuery && (window.location.href = `/explore?q=${encodeURIComponent(searchQuery)}`)}
-                className={`pl-10 pr-4 py-2 rounded-full text-sm focus:outline-none transition-all w-full ${
-                  isDark
-                    ? 'bg-slate-800 border-slate-600 text-white placeholder-gray-400 focus:ring-2 focus:ring-scratch-orange'
-                    : 'bg-gray-50 border-gray-200 text-gray-900 placeholder-gray-500 focus:ring-2 focus:ring-scratch-orange'
-                }`}
-              />
-            </div>
-          </div>
+                <Icon size={16} strokeWidth={2.1} />
+                {item.label}
+              </NavLink>
+            )
+          })}
+        </nav>
 
-          {/* Mobile menu toggle */}
-          <div className="md:hidden flex items-center gap-3">
-            <button
-              onClick={() => document.documentElement.classList.toggle('dark')}
-              className="p-2 rounded-md"
-              title={isDark ? 'Light mode' : 'Dark mode'}
-            >
-              {isDark ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-            </button>
-            <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-md"
-            >
-              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-            </button>
-          </div>
+        <div className="nav-actions">
+          <form className="nav-search" onSubmit={submitSearch} role="search">
+            <Search size={16} />
+            <input
+              aria-label="Search Scratch projects"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search projects"
+            />
+            <button type="submit" aria-label="Submit search"><ArrowRight size={15} /></button>
+          </form>
+          <button className="icon-button theme-button" type="button" onClick={toggleTheme} aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'} title={isDark ? 'Light theme' : 'Dark theme'}>
+            {isDark ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+          <button className="icon-button mobile-menu-button" type="button" onClick={() => setMenuOpen((open) => !open)} aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen}>
+            {menuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
         </div>
       </div>
 
-      {/* Mobile menu */}
-      {mobileMenuOpen && (
-        <div className="md:hidden border-t border-gray-200 dark:border-slate-800">
-          <div className="px-4 py-4 space-y-4">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                to={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
-                  location.pathname === link.href
-                    ? (isDark ? 'bg-slate-800 text-white' : 'bg-scratch-orange text-white')
-                    : (isDark ? 'text-gray-300 hover:bg-slate-800' : 'text-gray-600 hover:bg-gray-100')
-                }`}
-              >
-                <link.icon className="w-4 h-4" />
-                {link.label}
-              </Link>
-            ))}
-            <div className="pt-4 border-t border-gray-200 dark:border-slate-800">
-              <button
-                onClick={() => {
-                  document.documentElement.classList.toggle('dark')
-                  setMobileMenuOpen(false)
-                }}
-                className="w-full flex items-center justify-between px-4 py-3 rounded-lg text-sm font-medium transition-colors"
-              >
-                <span>{isDark ? 'Light mode' : 'Dark mode'}</span>
-                {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
+      {menuOpen && (
+        <div className="mobile-drawer">
+          <div className="container mobile-drawer-inner">
+            <form className="mobile-search" onSubmit={submitSearch} role="search">
+              <Search size={17} />
+              <input
+                aria-label="Search Scratch projects"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search projects"
+              />
+              <button className="button button-primary" type="submit">Search</button>
+            </form>
+            <nav aria-label="Mobile navigation">
+              {links.map((item) => {
+                const Icon = item.icon
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.end}
+                    onClick={closeMenu}
+                    className={({ isActive }) => 'mobile-nav-link' + (isActive ? ' active' : '')}
+                  >
+                    <Icon size={18} />
+                    {item.label}
+                  </NavLink>
+                )
+              })}
+            </nav>
+            <button className="mobile-theme-toggle" type="button" onClick={toggleTheme}>
+              {isDark ? <Sun size={17} /> : <Moon size={17} />}
+              Switch to {isDark ? 'light' : 'dark'} theme
+            </button>
           </div>
         </div>
       )}
-    </nav>
+    </header>
   )
 }

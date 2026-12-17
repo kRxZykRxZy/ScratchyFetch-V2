@@ -1,156 +1,157 @@
-import { useState, useEffect } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useSearchParams, Link } from 'react-router-dom'
+import { Search, Flame, Clock3, TrendingUp, ArrowRight, SlidersHorizontal } from 'lucide-react'
 import { exploreProjects, searchProjects } from '../lib/api'
 import { ProjectCard } from '../components/ProjectCard'
-import { Search, Clock, Flame, Loader2 } from 'lucide-react'
+
+const modes = [
+  { key: 'popular', label: 'Popular', icon: Flame },
+  { key: 'recent', label: 'Recent', icon: Clock3 },
+  { key: 'trending', label: 'Trending', icon: TrendingUp },
+]
 
 export function Explore() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const query = searchParams.get('q') || ''
+  const mode = modes.some((item) => item.key === searchParams.get('mode')) ? searchParams.get('mode') : 'popular'
+  const [searchText, setSearchText] = useState(query)
   const [projects, setProjects] = useState([])
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
-  const [mode, setMode] = useState(searchParams.get('mode') || 'popular')
-  const [query, setQuery] = useState(searchParams.get('q') || '')
+  const [error, setError] = useState('')
   const [offset, setOffset] = useState(0)
   const [hasMore, setHasMore] = useState(true)
 
-  const isDark = document.documentElement.classList.contains('dark')
-
-  const modes = [
-    { key: 'popular', label: 'Popular', icon: Flame },
-    { key: 'recent', label: 'Recent', icon: Clock },
-    { key: 'trending', label: 'Trending', icon: Search },
-  ]
+  useEffect(() => {
+    setSearchText(query)
+  }, [query])
 
   useEffect(() => {
-    setOffset(0)
-    setHasMore(true)
-    setProjects([])
-    loadProjects(false)
-  }, [mode, query])
+    let active = true
 
-  const loadProjects = async (append = false) => {
-    if (append) setLoadingMore(true)
-    else setLoading(true)
-    try {
-      let res
-      if (query) {
-        res = await searchProjects(query, 40, offset)
-      } else {
-        res = await exploreProjects(mode, 40, offset)
+    async function load() {
+      setLoading(true)
+      setError('')
+      setProjects([])
+      setOffset(0)
+      setHasMore(true)
+
+      try {
+        const response = query
+          ? await searchProjects(query, 40, 0)
+          : await exploreProjects(mode, 40, 0)
+
+        if (!active) return
+        const nextProjects = Array.isArray(response.data) ? response.data : []
+        setProjects(nextProjects)
+        setOffset(nextProjects.length)
+        setHasMore(nextProjects.length === 40)
+      } catch (err) {
+        if (active) setError(err.response?.data?.error || err.message || 'Could not load projects.')
+      } finally {
+        if (active) setLoading(false)
       }
-      const newProjects = res.data || []
-      setProjects((prev) => (append ? [...prev, ...newProjects] : newProjects))
-      setHasMore(newProjects.length === 40)
-      if (!append) setOffset(40)
-      else setOffset((prev) => prev + 40)
+    }
+
+    load()
+    return () => { active = false }
+  }, [query, mode])
+
+  async function loadMore() {
+    if (loadingMore || !hasMore) return
+    setLoadingMore(true)
+    try {
+      const response = query
+        ? await searchProjects(query, 40, offset)
+        : await exploreProjects(mode, 40, offset)
+      const nextProjects = Array.isArray(response.data) ? response.data : []
+      setProjects((current) => current.concat(nextProjects))
+      setOffset((current) => current + nextProjects.length)
+      setHasMore(nextProjects.length === 40)
     } catch (err) {
-      console.error(err)
+      setError(err.response?.data?.error || err.message || 'Could not load more projects.')
     } finally {
-      setLoading(false)
       setLoadingMore(false)
     }
   }
 
+  function submitSearch(event) {
+    event.preventDefault()
+    const next = {}
+    const value = searchText.trim()
+    if (value) next.q = value
+    else next.mode = mode
+    setSearchParams(next)
+  }
+
+  function selectMode(nextMode) {
+    setSearchParams({ mode: nextMode })
+  }
+
   return (
-    <div className={`min-h-screen pt-16 pb-12 ${isDark ? 'bg-slate-900' : ''}`}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-8 gap-4">
+    <section className="page">
+      <div className="container">
+        <div className="page-header explore-header">
           <div>
-            <h1 className={`text-3xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>Explore Projects</h1>
-            <p className={`text-gray-600 dark:text-gray-400`}>
-              Discover amazing projects from the Scratch community
-            </p>
+            <span className="eyebrow"><SlidersHorizontal size={14} /> Project discovery</span>
+            <h1 className="page-title">Explore Scratch</h1>
+            <p className="page-description">Search the community or browse projects by what is popular right now.</p>
           </div>
-          <div className="flex flex-wrap gap-4">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
-              <input
-                type="text"
-                placeholder="Search projects..."
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className={`pl-10 pr-4 py-2.5 rounded-lg text-sm focus:outline-none transition-all w-full md:w-80 ${
-                  isDark
-                    ? 'bg-slate-800 border-slate-600 text-white placeholder-gray-400 focus:ring-2 focus:ring-scratch-orange'
-                    : 'bg-white border-gray-200 text-gray-900 placeholder-gray-500 focus:ring-2 focus:ring-scratch-orange'
-                }`}
-              />
-            </div>
-            {modes.map((m) => (
-              <button
-                key={m.key}
-                onClick={() => setMode(m.key)}
-                className={`px-4 py-2.5 rounded-lg text-sm font-medium transition-all ${
-                  mode === m.key
-                    ? 'bg-scratch-orange text-white'
-                    : isDark
-                    ? 'bg-slate-800 text-gray-300 border border-slate-700 hover:bg-slate-700'
-                    : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-50'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
+          <form className="explore-search" onSubmit={submitSearch} role="search">
+            <Search size={18} />
+            <input value={searchText} onChange={(event) => setSearchText(event.target.value)} placeholder="Search projects…" aria-label="Search projects" />
+            <button type="submit" className="button button-primary">Search</button>
+          </form>
         </div>
 
-        <div className="flex items-center justify-between mb-6">
-          <h2 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`}>
-            {query ? `Search results for "${query}"` : `${mode.charAt(0).toUpperCase() + mode.slice(1)} Projects`}
-          </h2>
-          <span className={`text-sm ${isDark ? 'text-gray-400' : 'text-gray-500'}`}>
-            {projects.length} projects found
-          </span>
+        <div className="explore-toolbar">
+          <div className="filter-tabs" role="group" aria-label="Project sort">
+            {modes.map((item) => {
+              const Icon = item.icon
+              return (
+                <button key={item.key} type="button" className={'filter-tab' + (!query && mode === item.key ? ' active' : '')} onClick={() => selectMode(item.key)}>
+                  <Icon size={16} /> {item.label}
+                </button>
+              )
+            })}
+          </div>
+          <span className="results-count">{loading ? 'Loading projects…' : projects.length.toLocaleString() + ' shown'}</span>
         </div>
+
+        {query && (
+          <div className="search-context">
+            <span>Results for <strong>“{query}”</strong></span>
+            <button type="button" onClick={() => { setSearchText(''); setSearchParams({ mode: 'popular' }) }}>Clear search</button>
+          </div>
+        )}
 
         {loading ? (
-          <div className="flex justify-center py-20">
-            <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-scratch-orange"></div>
+          <div className="project-grid">
+            {Array.from({ length: 8 }).map((_, index) => <div className="project-skeleton" key={index}><div /><span /><span /></div>)}
           </div>
+        ) : error ? (
+          <div className="error-state"><strong>Something went wrong</strong><p>{error}</p><button type="button" className="button button-primary" onClick={() => setSearchParams(query ? { q: query } : { mode })}>Retry</button></div>
         ) : projects.length === 0 ? (
-          <div className="text-center py-20">
-            <div className="w-16 h-16 bg-gray-100 dark:bg-slate-800 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Search className="w-8 h-8 text-gray-400" />
-            </div>
-            <h3 className={`text-xl font-bold ${isDark ? 'text-white' : 'text-gray-900'}`} mb-2>
-              No projects found
-            </h3>
-            <p className={`text-gray-500 dark:text-gray-400 mb-6`}>
-              Try adjusting your search or browse popular projects instead.
-            </p>
-            <Link
-              to="/explore"
-              className="px-6 py-2 bg-scratch-orange text-white rounded-lg font-medium hover:bg-scratch-orange/90 transition-colors"
-            >
-              Browse Popular
-            </Link>
+          <div className="empty-state">
+            <div className="empty-icon"><Search size={26} /></div>
+            <h2>No projects found</h2>
+            <p>Try another search term, or switch to a different collection.</p>
+            <Link to="/explore" className="button button-secondary">Browse popular projects <ArrowRight size={16} /></Link>
           </div>
         ) : (
-          <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-              {projects.map((project) => (
-                <ProjectCard key={project.id} project={project} />
-              ))}
-            </div>
-            {hasMore && (
-              <div className="mt-8 flex justify-center">
-                <button
-                  onClick={() => loadProjects(true)}
-                  disabled={loadingMore}
-                  className={`px-8 py-3 border rounded-lg text-sm font-medium transition-colors ${
-                    isDark
-                      ? 'border-slate-600 text-gray-300 hover:bg-slate-700'
-                      : 'border-gray-300 text-gray-600 hover:bg-gray-50'
-                  }`}
-                >
-                  {loadingMore ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : ''} Load more
-                </button>
-              </div>
-            )}
-          </>
+          <div className="project-grid">
+            {projects.map((project) => <ProjectCard key={project.id} project={project} />)}
+          </div>
+        )}
+
+        {!loading && !error && hasMore && projects.length > 0 && (
+          <div className="load-more-wrap">
+            <button className="button button-secondary" type="button" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? 'Loading…' : 'Load more projects'} <ArrowRight size={16} />
+            </button>
+          </div>
         )}
       </div>
-    </div>
+    </section>
   )
 }
