@@ -7,6 +7,16 @@
     <meta name="theme-color" content="#f6f7f9" />
     <meta name="description" content="Explore Scratch projects, creators and community forums. Play projects with the TurboWarp player." />
     <title>ScratchyFetch — Explore Scratch</title>
+    <style>
+      html, body { margin: 0; min-width: 320px; min-height: 100%; background: #f6f7f9; color: #20242c; font-family: Inter, system-ui, sans-serif; }
+      html.dark, html.dark body { background: #111419; color: #f1f3f6; }
+      #boot-status { min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; }
+      .boot-card { width: min(100%, 440px); text-align: center; }
+      .boot-mark { width: 48px; height: 48px; margin: 0 auto 18px; display: grid; place-items: center; border-radius: 15px; color: white; background: linear-gradient(145deg,#ff955f,#ea5d30); font-size: 25px; font-weight: 800; }
+      .boot-card p { color: #707987; line-height: 1.6; }
+      html.dark .boot-card p { color: #a5afbc; }
+      .boot-card button { border: 0; border-radius: 10px; padding: 11px 17px; background: #e75d32; color: white; font: inherit; font-weight: 700; cursor: pointer; }
+    </style>
     <script>
       try {
         const savedTheme = localStorage.getItem('scratchyfetch-theme')
@@ -16,7 +26,29 @@
     </script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="boot-status" role="status" aria-live="polite">
+        <div class="boot-card">
+          <div class="boot-mark">S</div>
+          <h1>Loading ScratchyFetch…</h1>
+          <p>Starting the explorer. This should only take a moment.</p>
+        </div>
+      </div>
+    </div>
+    <script>
+      window.setTimeout(() => {
+        const root = document.getElementById('root')
+        if (root && root.querySelector('#boot-status')) {
+          root.innerHTML = '<div id="boot-status" role="alert"><div class="boot-card"><div class="boot-mark">S</div><h1>ScratchyFetch is taking too long to start</h1><p>The app scripts did not finish loading. Check your connection, then reload the page.</p><button onclick="window.location.reload()">Reload page</button></div></div>'
+        }
+      }, 12000)
+      window.addEventListener('error', (event) => {
+        const root = document.getElementById('root')
+        if (!root || root.childElementCount > 1 || !root.querySelector('#boot-status')) return
+        console.error('ScratchyFetch startup error:', event.message, event.filename, event.lineno)
+        root.innerHTML = '<div id="boot-status" role="alert"><div class="boot-card"><div class="boot-mark">S</div><h1>ScratchyFetch could not start</h1><p>A frontend resource failed to load. Reload the page; if the problem continues, report the browser console error.</p><button onclick="window.location.reload()">Reload page</button></div></div>'
+      })
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
