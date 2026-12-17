@@ -208,3 +208,24 @@
 @media (max-width: 420px) {
   .intel-discovery-grid { grid-template-columns: 1fr; }
 }
+
+/* Scrabase-backed historical views */
+.intel-history-stats, .intel-history-revisions { display: grid; gap: 12px; margin-top: 20px; }
+.intel-history-stats h3, .intel-history-revisions h3 { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 13px; }
+.intel-history-stats h3 span, .intel-history-revisions h3 span { color: var(--muted); font-size: 10px; font-weight: 600; }
+.intel-history-revision { padding: 13px 0; border-top: 1px solid var(--border); }
+.intel-history-revision-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 11px; }
+.intel-history-revision-head span { color: var(--muted); font-size: 10px; }
+.intel-history-revision ul { display: grid; gap: 6px; margin: 10px 0; padding: 0; list-style: none; }
+.intel-history-revision li { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(0, 1fr) 16px minmax(0, 1fr); gap: 8px; align-items: start; font-size: 10px; overflow-wrap: anywhere; }
+.intel-history-revision li code { color: var(--muted); }
+.intel-history-revision li span { color: var(--muted); text-decoration: line-through; }
+.intel-history-revision li b { color: var(--muted); text-align: center; }
+.intel-history-revision li strong { font-weight: 700; }
+.intel-history-revision details { margin-top: 8px; }
+.intel-history-revision summary { color: var(--brand-strong); font-size: 10px; font-weight: 750; cursor: pointer; }
+.intel-history-revision pre { max-height: 320px; overflow: auto; padding: 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--page); color: var(--ink); font-size: 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .intel-history-revision li { grid-template-columns: 1fr; gap: 3px; }
+  .intel-history-revision li b { text-align: left; }
+}

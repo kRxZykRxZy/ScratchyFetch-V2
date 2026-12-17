@@ -19,8 +19,6 @@ func main() {
 	}
 
 	views.Init()
-	intelligence.Init()
-
 	mux := http.NewServeMux()
 	mux.Handle("/api/proxy/", proxy.Handler())
 	mux.Handle("/api/intelligence/", intelligence.Handler())
