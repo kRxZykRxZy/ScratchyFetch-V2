@@ -208,7 +208,7 @@ export function Intelligence() {
     event?.preventDefault()
     const value = projectID.trim()
     if (!value) return
-    setLoading(true); setError(''); setHistory([]); setHistoryStats([]); setHistoryHasMore(false)
+    setLoading(true); setError(''); setHistoryProject(null); setHistory([]); setHistoryStats([]); setHistoryHasMore(false)
     try {
       if (historyMode === 'user') {
         const data = await request('/api/intelligence/history-user?username=' + encodeURIComponent(value) + '&limit=50&offset=0')
@@ -379,7 +379,7 @@ export function Intelligence() {
               {dashboardModules.includes('trending') && <div className="intel-panel">
                 <div className="intel-panel-title"><div><span className="eyebrow">POPULAR PROJECTS</span><h2>Trending radar</h2></div><button className="text-action" onClick={() => setTab('trending')}>See all ↗</button></div>
                 {trending.slice(0, 5).map((item) => <div className="intel-list-row" key={item.project.id}><div className="intel-list-copy"><ProjectLink project={item.project} /><small>by <Link to={'/users/' + creatorName(item.project)}>{creatorName(item.project)}</Link></small></div><strong>{formatCount(item.project.stats?.views)}</strong></div>)}
-                {!trending.length && <EmptyMessage title="No popular projects loaded" detail="Refresh trending to capture the first project statistics." />}
+                {!trending.length && <EmptyMessage title="No popular projects loaded" detail="Refresh to fetch the current popular feed." />}
               </div>}
               {dashboardModules.includes('activity') && <div className="intel-panel">
                 <div className="intel-panel-title"><div><span className="eyebrow">RECENT PUBLIC ACTIVITY</span><h2>Community timeline</h2></div><button className="text-action" onClick={loadOverview}>Refresh ↗</button></div>
@@ -387,7 +387,7 @@ export function Intelligence() {
                 {!activity.length && <EmptyMessage title="No recent items yet" detail="Refresh to load the latest public projects." />}
               </div>}
             </div>}
-            <div className="intel-footnote">Growth history starts when ScratchyFetch captures a project. For history to survive redeploys, set SCRATCHYFETCH_DATA_DIR to a persistent disk mount.</div>
+            <div className="intel-footnote">Historical project and profile records are read from Scrabase. ScratchyFetch does not collect or persist its own archive.</div>
           </div>
         )}
 
@@ -515,7 +515,7 @@ export function Intelligence() {
           <div className="intel-content">
             <div className="intel-section-heading"><div><span className="eyebrow">PERSONAL DASHBOARD</span><h2>Watch projects and save searches</h2><p>Watchlists and saved searches are stored in this browser. Refresh reads current statistics; historical records come from Scrabase.</p></div><button className="button button-secondary compact-button" onClick={refreshWatchlist}><RefreshCw size={14} /> Refresh live stats</button></div>
             <form className="intel-form" onSubmit={addToWatchlist}><label className="intel-field"><span>Project ID</span><input value={savedProjectID} onChange={(e) => setSavedProjectID(e.target.value)} inputMode="numeric" placeholder="Enter a project ID" /></label><button className="button button-primary" type="submit"><Plus size={15} /> Add to watchlist</button></form>
-            <div className="intel-watch-grid">{watchSnapshots.map((item) => <div className="intel-watch-card" key={item.id}><button className="intel-remove" onClick={() => removeWatch(item.id)} aria-label="Remove from watchlist"><X size={15} /></button><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.id + '_144x108.png'} alt="" /><ProjectLink project={item.project} /><small>by {creatorName(item.project)}</small><div className="intel-watch-metrics"><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div><small>{item.insight?.has_baseline ? (item.insight.delta_views > 0 ? 'Growth alert: +' + formatCount(item.insight.delta_views) + ' views since last capture' : 'No new views since last capture') : 'Live stats · no local history'}</small></div>)}</div>
+            <div className="intel-watch-grid">{watchSnapshots.map((item) => <div className="intel-watch-card" key={item.id}><button className="intel-remove" onClick={() => removeWatch(item.id)} aria-label="Remove from watchlist"><X size={15} /></button><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.id + '_144x108.png'} alt="" /><ProjectLink project={item.project} /><small>by {creatorName(item.project)}</small><div className="intel-watch-metrics"><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div><small>Live statistics · historical readings from Scrabase</small></div>)}</div>
             {watchlist.length === 0 && <EmptyMessage title="Nothing watched yet" detail="Add a project ID to save a shortcut to its live statistics. Historical readings are fetched from Scrabase." />}
             <div className="intel-panel intel-saved-list"><div className="intel-panel-title"><div><span className="eyebrow">SAVED SEARCHES</span><h2>Your shortcuts</h2></div></div>{searchSaved.map((item) => <div className="intel-list-row" key={item}><button className="intel-saved-query" onClick={() => { setQuery(item); setTab('search') }}>{item}</button><button className="intel-remove" onClick={() => setSearchSaved((items) => items.filter((value) => value !== item))} aria-label="Remove saved search"><X size={14} /></button></div>)}{!searchSaved.length && <p className="intel-footnote">Save a search from the Search tab to keep it here.</p>}</div>
           </div>
@@ -523,7 +523,7 @@ export function Intelligence() {
 
         {tab === 'developers' && (
           <div className="intel-content">
-            <div className="intel-section-heading"><div><span className="eyebrow">DEVELOPER TOOLKIT</span><h2>Use the ScratchyFetch API</h2><p>Public JSON endpoints for project history, discovery, graph data and indexed discussions.</p></div><span className="intel-count-pill">JSON API</span></div>
+            <div className="intel-section-heading"><div><span className="eyebrow">DEVELOPER TOOLKIT</span><h2>Use the ScratchyFetch API</h2><p>Public JSON endpoints for Scrabase history and forum search, live discovery and graph data.</p></div><span className="intel-count-pill">JSON API</span></div>
             <div className="intel-api-list">{catalog.map((item) => <div className="intel-api-row" key={item.path}><div><span className="intel-method">{item.method}</span><code>{item.path}</code><p>{item.description}</p></div><button className="button button-secondary compact-button" onClick={() => runPlayground(item.path, item.method)}><Braces size={14} /> Try</button></div>)}</div>
             {playgroundResult && <div className="intel-playground"><div className="intel-panel-title"><div><span className="eyebrow">PLAYGROUND RESPONSE</span><h2>{playgroundResult.path}</h2></div><button className="text-action" onClick={() => setPlaygroundResult(null)}>Clear</button></div><pre>{JSON.stringify(playgroundResult.data, null, 2)}</pre></div>}
             <div className="intel-panel"><div className="intel-panel-title"><div><span className="eyebrow">DATA SOURCE</span><h2>Archive connection</h2></div></div><p>Historical project versions, statistics and forum posts are requested from Scrabase when you open them.</p><div className="intel-stat-grid"><Stat icon={Clock3} label="Local snapshots" value={0} /><Stat icon={MessageSquare} label="Local indexed posts" value={0} /></div><p className="intel-footnote">{health?.history_note || 'Local indexing and persistent historical storage are disabled.'} <a href="https://scrabase.weredime.dev" target="_blank" rel="noreferrer">Open Scrabase ↗</a></p></div>
