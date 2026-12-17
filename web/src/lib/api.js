@@ -20,7 +20,7 @@ if (import.meta.env.DEV) {
 
 // Users
 export const getUser = (username) => api.get('/users/' + encodeURIComponent(username))
-export const getUserProjects = (username, offset = 0) => api.get('/users/' + encodeURIComponent(username) + '/projects?offset=' + offset + '&limit=15')
+export const getUserProjects = (username, offset = 0, limit = 15) => api.get('/users/' + encodeURIComponent(username) + '/projects?offset=' + offset + '&limit=' + limit)
 export const getUserComments = (username, page = 1) => api.get('/users/' + encodeURIComponent(username) + '/comments?page=' + page)
 export const getUserStudios = (username) => api.get('/users/' + encodeURIComponent(username) + '/studios')
 export const getUserFavorites = (username) => api.get('/users/' + encodeURIComponent(username) + '/favorites')
