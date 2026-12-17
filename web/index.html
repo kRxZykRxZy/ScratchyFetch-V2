@@ -43,11 +43,15 @@
         }
       }, 12000)
       window.addEventListener('error', (event) => {
+        const target = event.target
+        // Ignore optional assets (fonts, stylesheets, images and favicon). Only
+        // a failed application script should replace the startup screen.
+        if (!target || target.tagName !== 'SCRIPT' || !target.src) return
         const root = document.getElementById('root')
-        if (!root || root.childElementCount > 1 || !root.querySelector('#boot-status')) return
-        console.error('ScratchyFetch startup error:', event.message, event.filename, event.lineno)
-        root.innerHTML = '<div id="boot-status" role="alert"><div class="boot-card"><div class="boot-mark">S</div><h1>ScratchyFetch could not start</h1><p>A frontend resource failed to load. Reload the page; if the problem continues, report the browser console error.</p><button onclick="window.location.reload()">Reload page</button></div></div>'
-      })
+        if (!root || !root.querySelector('#boot-status')) return
+        console.error('ScratchyFetch application script failed:', target.src)
+        root.innerHTML = '<div id="boot-status" role="alert"><div class="boot-card"><div class="boot-mark">S</div><h1>ScratchyFetch could not start</h1><p>The application JavaScript failed to load. Check the deployment assets and then reload the page.</p><button onclick="window.location.reload()">Reload page</button></div></div>'
+      }, true)
     </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
