@@ -232,7 +232,7 @@ export function Forums() {
               <div className="post-list">
                 {posts.map((post, index) => {
                   const author = typeof post.author === 'string' ? post.author : post.author?.username || 'Author unavailable'
-                  const avatarId = post.author_id || author
+                  const avatarId = author
                   return (
                     <article className="post-card" key={post.id || index}>
                       <div className="post-header">
