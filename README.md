@@ -89,3 +89,12 @@ Additional user intelligence endpoints:
 | GET | `/api/intelligence/compare-users?usernames=USER1,USER2` | Compare two to five users using bounded samples. |
 
 User comparison and history metrics are deliberately labelled as samples: follower and following requests are capped at 25 accounts, and the public project sample is capped at 40. They are not claimed to be complete account totals.
+
+
+## Daily discovery and forum search details
+
+- `GET /api/intelligence/discoveries` returns a daily rotation of live Scratch recent and popular projects.
+- `GET /api/intelligence/forum-search?q=WORDS&author=USERNAME&category=CATEGORY_ID` supports keyword, author and category filters. Any filter may be used on its own.
+- `POST /api/intelligence/forum-index?category=1&page=1&topic_page=1` indexes up to three topics from the selected category listing page and the chosen page inside each topic. Repeating with different `page` and `topic_page` values grows the archive while keeping each request bounded.
+
+The Insights overview can be customised by showing or hiding quick tools, trending radar and the community timeline. Preferences, watchlists and saved searches are stored locally in the browser.

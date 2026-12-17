@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"log"
 	"math"
@@ -275,15 +276,19 @@ func (s *diskStore) indexForum(doc ForumDocument) {
 	}
 }
 
-func (s *diskStore) searchForum(query string) []ForumDocument {
+func (s *diskStore) searchForum(query, author, category string) []ForumDocument {
 	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
-	if len(terms) == 0 {
+	author = strings.ToLower(strings.TrimSpace(author))
+	category = strings.TrimSpace(category)
+	if len(terms) == 0 && author == "" && category == "" {
 		return []ForumDocument{}
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	matches := make([]ForumDocument, 0, 30)
 	for _, doc := range s.forumDocs {
+		if author != "" && !strings.Contains(strings.ToLower(doc.Author), author) { continue }
+		if category != "" && doc.Category != category { continue }
 		haystack := strings.ToLower(doc.Title + " " + doc.Author + " " + doc.Content)
 		all := true
 		for _, term := range terms {
@@ -319,6 +324,7 @@ func Handler() http.Handler {
 	mux.HandleFunc("/api/intelligence/health", healthHandler)
 	mux.HandleFunc("/api/intelligence/catalog", catalogHandler)
 	mux.HandleFunc("/api/intelligence/trending", trendingHandler)
+	mux.HandleFunc("/api/intelligence/discoveries", discoveriesHandler)
 	mux.HandleFunc("/api/intelligence/activity", activityHandler)
 	mux.HandleFunc("/api/intelligence/snapshot", snapshotHandler)
 	mux.HandleFunc("/api/intelligence/snapshot-user", snapshotUserHandler)
@@ -367,6 +373,7 @@ func catalogHandler(w http.ResponseWriter, r *http.Request) {
 		"name": "ScratchyFetch Intelligence API", "version": "1.0",
 		"endpoints": []map[string]string{
 			{"method":"GET","path":"/api/intelligence/trending","description":"Popular projects with measured changes since the previous stored snapshot."},
+			{"method":"GET","path":"/api/intelligence/discoveries","description":"A daily rotation of recently shared and popular public projects."},
 			{"method":"GET","path":"/api/intelligence/activity","description":"Recent public projects plus recently indexed public forum posts."},
 			{"method":"GET","path":"/api/intelligence/snapshot?id=PROJECT_ID","description":"Capture the current public project statistics."},
 			{"method":"GET","path":"/api/intelligence/snapshot-user?username=USERNAME","description":"Capture sampled public follower, following and project counts for a user."},
@@ -375,8 +382,8 @@ func catalogHandler(w http.ResponseWriter, r *http.Request) {
 			{"method":"GET","path":"/api/intelligence/compare?ids=ID1,ID2","description":"Compare two to five public Scratch projects."},
 			{"method":"GET","path":"/api/intelligence/compare-users?usernames=USER1,USER2","description":"Compare a sample of public profile, followers, following and projects for two to five users."},
 			{"method":"GET","path":"/api/intelligence/graph?username=USERNAME","description":"Build a small public follower/following graph for a Scratcher."},
-			{"method":"GET","path":"/api/intelligence/forum-search?q=QUERY","description":"Search the locally indexed public forum posts."},
-			{"method":"POST","path":"/api/intelligence/forum-index?category=1&page=1","description":"Index up to three topics from one public forum category page."},
+			{"method":"GET","path":"/api/intelligence/forum-search?q=QUERY&author=USERNAME&category=ID","description":"Search indexed public forum posts by keywords, author and category."},
+			{"method":"POST","path":"/api/intelligence/forum-index?category=1&page=1&topic_page=1","description":"Index up to three topics from a category page and a selected topic post page."},
 			{"method":"GET","path":"/api/intelligence/health","description":"Show data-store health and index coverage."},
 		},
 	})
@@ -444,6 +451,79 @@ func trendingHandler(w http.ResponseWriter, r *http.Request) {
 		"projects": items, "captured_at": time.Now().UTC(),
 		"note": "Growth scores compare with the most recent earlier snapshot. A baseline appears after the next meaningful change or six-hour capture interval.",
 	})
+}
+
+type Discovery struct {
+	Project projectPayload `json:"project"`
+	Source  string         `json:"source"`
+	Reason  string         `json:"reason"`
+}
+
+func discoveriesHandler(w http.ResponseWriter, r *http.Request) {
+	if !method(w, r, http.MethodGet) { return }
+	type result struct {
+		items []projectPayload
+		mode  string
+		err   error
+	}
+	results := make(chan result, 2)
+	for _, mode := range []string{"recent", "popular"} {
+		go func(mode string) {
+			items, err := fetchProjects(r.Context(), mode, 30)
+			results <- result{items:items, mode:mode, err:err}
+		}(mode)
+	}
+	var recent, popular []projectPayload
+	day := time.Now().UTC().Format("2006-01-02")
+	failures := 0
+	for range 2 {
+		result := <-results
+		if result.err != nil {
+			failures++
+			log.Printf("daily discovery source %s failed: %v", result.mode, result.err)
+			continue
+		}
+		if result.mode == "recent" { recent = result.items } else { popular = result.items }
+	}
+	if failures == 2 {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error":"Could not load today's Scratch discoveries."})
+		return
+	}
+	type candidate struct {
+		item Discovery
+		key  string
+	}
+	candidates := make([]candidate, 0, len(recent)+len(popular))
+	seen := make(map[int64]bool)
+	for _, item := range recent {
+		if item.ID <= 0 || seen[item.ID] { continue }
+		seen[item.ID] = true
+		candidates = append(candidates, candidate{item:Discovery{
+			Project:item, Source:"recent", Reason:"Recently shared on Scratch",
+		}, key:dailyDiscoveryKey(day, item.ID)})
+	}
+	for _, item := range popular {
+		if item.ID <= 0 || seen[item.ID] { continue }
+		seen[item.ID] = true
+		candidates = append(candidates, candidate{item:Discovery{
+			Project:item, Source:"popular", Reason:"Currently popular on Scratch",
+		}, key:dailyDiscoveryKey(item.ID)})
+	}
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].key < candidates[j].key })
+	if len(candidates) > 16 { candidates = candidates[:16] }
+	items := make([]Discovery, 0, len(candidates))
+	for _, item := range candidates { items = append(items, item.item) }
+	writeJSON(w, http.StatusOK, map[string]any{
+		"date":day,
+		"discoveries":items,
+		"note":"A daily rotation of live Scratch recent and popular project results. The list is not a personalised or editorial endorsement.",
+	})
+}
+
+func dailyDiscoveryKey(day string, id int64) string {
+	hash := fnv.New64a()
+	_, _ = hash.Write([]byte(day + ":" + strconv.FormatInt(id, 10)))
+	return fmt.Sprintf("%020d", hash.Sum64())
 }
 
 func activityHandler(w http.ResponseWriter, r *http.Request) {
@@ -664,15 +744,18 @@ func graphHandler(w http.ResponseWriter, r *http.Request) {
 func forumSearchHandler(w http.ResponseWriter, r *http.Request) {
 	if !method(w, r, http.MethodGet) { return }
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len(query) < 2 || len(query) > 120 {
+	author := strings.TrimSpace(r.URL.Query().Get("author"))
+	category := strings.TrimSpace(r.URL.Query().Get("category"))
+	if (len(query) > 0 && len(query) < 2) || len(query) > 120 || len(author) > 30 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error":"search must be between 2 and 120 characters"}); return
 	}
-	results := store.searchForum(query)
+	if category != "" { if _, err := strconv.Atoi(category); err != nil || len(category) > 6 { writeJSON(w, http.StatusBadRequest, map[string]string{"error":"category must be a numeric Scratch forum category ID"}); return } }
+	results := store.searchForum(query, author, category)
 	store.mu.RLock()
 	indexed := len(store.forumDocs)
 	store.mu.RUnlock()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"query":query, "results":results, "count":len(results), "indexed_posts":indexed,
+		"query":query, "author":author, "category":category, "results":results, "count":len(results), "indexed_posts":indexed,
 		"note":"Results cover posts indexed by ScratchyFetch. Index more forum category pages to expand coverage.",
 	})
 }
@@ -700,10 +783,13 @@ func forumIndexHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	if page < 1 { page = 1 }
-	if page > 10000 { writeJSON(w, http.StatusBadRequest, map[string]string{"error":"page is out of range"}); return }
-	indexed, topics, err := indexForumPage(r.Context(), category, page)
+	if page > 10000 { writeJSON(w, http.StatusBadRequest, map[string]string{"error":"category page is out of range"}); return }
+	topicPage, _ := strconv.Atoi(r.URL.Query().Get("topic_page"))
+	if topicPage < 1 { topicPage = 1 }
+	if topicPage > 10000 { writeJSON(w, http.StatusBadRequest, map[string]string{"error":"topic page is out of range"}); return }
+	indexed, topics, err := indexForumPage(r.Context(), category, page, topicPage)
 	if err != nil {
-		log.Printf("forum index failed for category %s page %d: %v", category, page, err)
+		log.Printf("forum index failed for category %s page %d topic page %d: %v", category, page, topicPage, err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error":"Could not index this forum page. Scratch may be temporarily unavailable."})
 		return
 	}
@@ -711,13 +797,13 @@ func forumIndexHandler(w http.ResponseWriter, r *http.Request) {
 	total := len(store.forumDocs)
 	store.mu.RUnlock()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"category":category, "page":page, "topics_indexed":topics,
+		"category":category, "page":page, "topic_page":topicPage, "topics_indexed":topics,
 		"posts_indexed":indexed, "total_indexed_posts":total,
-		"note":"Each request indexes up to three topics and their first page to keep upstream traffic bounded. Repeat for more pages.",
+		"note":"Each request indexes up to three topics from the selected category page and the requested page within each topic. Repeat for more pages to expand coverage.",
 	})
 }
 
-func indexForumPage(ctx context.Context, category string, page int) (int, int, error) {
+func indexForumPage(ctx context.Context, category string, page, topicPage int) (int, int, error) {
 	target := fmt.Sprintf("%s/%s/?page=%d", scratchForum, url.PathEscape(category), page)
 	doc, err := fetchHTML(ctx, target)
 	if err != nil { return 0, 0, err }
@@ -737,7 +823,7 @@ func indexForumPage(ctx context.Context, category string, page int) (int, int, e
 	if len(topics) > 3 { topics = topics[:3] }
 	indexed := 0
 	for _, topic := range topics {
-		topicURL := scratchForum + "/topic/" + url.PathEscape(topic.id) + "/?page=1"
+		topicURL := scratchForum + "/topic/" + url.PathEscape(topic.id) + "/?page=" + strconv.Itoa(topicPage)
 		topicDoc, fetchErr := fetchHTML(ctx, topicURL)
 		if fetchErr != nil { continue }
 		topicDoc.Find("div.blockpost").Each(func(index int, post *goquery.Selection) {

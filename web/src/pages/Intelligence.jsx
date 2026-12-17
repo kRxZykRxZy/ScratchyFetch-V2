@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  BookOpen, Bookmark, Braces, BarChart3,
+  BookOpen, Bookmark, Braces, BarChart3, CalendarDays, Settings2,
   Clock3, Code2, Compass, GitCompareArrows, Network, Plus, RefreshCw, Search,
   Sparkles, TrendingUp, Users, X, Database, Heart, Star, Eye, MessageSquare,
 } from 'lucide-react'
@@ -12,6 +12,7 @@ const tabs = [
   { id: 'overview', label: 'Overview', icon: Compass },
   { id: 'search', label: 'Search', icon: Search },
   { id: 'trending', label: 'Trending', icon: TrendingUp },
+  { id: 'discoveries', label: 'Daily discoveries', icon: CalendarDays },
   { id: 'history', label: 'Time machine', icon: Clock3 },
   { id: 'compare', label: 'Compare', icon: GitCompareArrows },
   { id: 'graph', label: 'Community graph', icon: Network },
@@ -52,6 +53,10 @@ export function Intelligence() {
   const [trending, setTrending] = useState([])
   const [activity, setActivity] = useState([])
   const [health, setHealth] = useState(null)
+  const [discoveries, setDiscoveries] = useState([])
+  const [discoveryDate, setDiscoveryDate] = useState('')
+  const [dashboardModules, setDashboardModules] = useState(() => readStorage('sf-dashboard-modules', ['shortcuts', 'trending', 'activity']))
+  const [customizeDashboard, setCustomizeDashboard] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
@@ -69,6 +74,9 @@ export function Intelligence() {
   const [graphUser, setGraphUser] = useState('')
   const [graph, setGraph] = useState(null)
   const [forumQuery, setForumQuery] = useState('')
+  const [forumAuthor, setForumAuthor] = useState('')
+  const [forumSearchCategory, setForumSearchCategory] = useState('')
+  const [forumTopicPage, setForumTopicPage] = useState('1')
   const [forumResults, setForumResults] = useState([])
   const [forumCoverage, setForumCoverage] = useState(0)
   const [forumCategory, setForumCategory] = useState('1')
@@ -91,6 +99,7 @@ export function Intelligence() {
       return () => window.clearInterval(timer)
     }
     if (tab === 'trending') loadTrending()
+    if (tab === 'discoveries') loadDiscoveries()
     if (tab === 'developers') request('/api/intelligence/catalog').then((data) => setCatalog(data.endpoints || [])).catch((err) => setError(err.message))
     if (tab === 'watchlist' && watchlist.length) refreshWatchlist()
   }, [tab])
@@ -102,6 +111,10 @@ export function Intelligence() {
   useEffect(() => {
     window.localStorage.setItem('sf-saved-searches', JSON.stringify(searchSaved))
   }, [searchSaved])
+
+  useEffect(() => {
+    window.localStorage.setItem('sf-dashboard-modules', JSON.stringify(dashboardModules))
+  }, [dashboardModules])
 
   function clearError() { setError('') }
 
@@ -128,6 +141,22 @@ export function Intelligence() {
       setTrending(data.projects || [])
       request('/api/intelligence/health').then(setHealth).catch(() => {})
     } catch (err) { setError(err.message) } finally { setLoading(false) }
+  }
+
+  async function loadDiscoveries() {
+    setLoading(true)
+    setError('')
+    try {
+      const data = await request('/api/intelligence/discoveries')
+      setDiscoveries(data.discoveries || [])
+      setDiscoveryDate(data.date || '')
+    } catch (err) { setError(err.message) } finally { setLoading(false) }
+  }
+
+  function toggleDashboardModule(module) {
+    setDashboardModules((current) => current.includes(module)
+      ? current.filter((item) => item !== module)
+      : [...current, module])
   }
 
   async function runProjectSearch(event) {
@@ -196,11 +225,15 @@ export function Intelligence() {
 
   async function searchForums(event) {
     event?.preventDefault()
-    if (!forumQuery.trim()) return
+    if (!forumQuery.trim() && !forumAuthor.trim() && !forumSearchCategory.trim()) return
     setLoading(true)
     setError('')
     try {
-      const data = await request('/api/intelligence/forum-search?q=' + encodeURIComponent(forumQuery.trim()))
+      const params = new URLSearchParams()
+      if (forumQuery.trim()) params.set('q', forumQuery.trim())
+      if (forumAuthor.trim()) params.set('author', forumAuthor.trim())
+      if (forumSearchCategory.trim()) params.set('category', forumSearchCategory.trim())
+      const data = await request('/api/intelligence/forum-search?' + params.toString())
       setForumResults(data.results || [])
       setForumCoverage(data.indexed_posts || 0)
     } catch (err) { setError(err.message) } finally { setLoading(false) }
@@ -212,10 +245,10 @@ export function Intelligence() {
     setError('')
     setIndexResult(null)
     try {
-      const data = await request('/api/intelligence/forum-index?category=' + encodeURIComponent(forumCategory) + '&page=' + encodeURIComponent(forumPage), { method: 'POST' })
+      const data = await request('/api/intelligence/forum-index?category=' + encodeURIComponent(forumCategory) + '&page=' + encodeURIComponent(forumPage) + '&topic_page=' + encodeURIComponent(forumTopicPage), { method: 'POST' })
       setIndexResult(data)
       setForumCoverage(data.total_indexed_posts || 0)
-      if (forumQuery.trim()) await searchForums()
+      if (forumQuery.trim() || forumAuthor.trim() || forumSearchCategory.trim()) await searchForums()
     } catch (err) { setError(err.message) } finally { setLoading(false) }
   }
 
@@ -295,25 +328,27 @@ export function Intelligence() {
 
         {tab === 'overview' && (
           <div className="intel-content">
-            <div className="intel-section-heading"><div><span className="eyebrow">COMMUNITY PULSE</span><h2>What is happening on Scratch?</h2></div><button className="button button-secondary compact-button" onClick={loadOverview}><RefreshCw size={14} /> Refresh</button></div>
-            <div className="intel-overview-grid">
+            <div className="intel-section-heading"><div><span className="eyebrow">COMMUNITY PULSE</span><h2>What is happening on Scratch?</h2></div><div className="intel-heading-actions"><button className="button button-secondary compact-button" onClick={() => setCustomizeDashboard((open) => !open)}><Settings2 size={14} /> {customizeDashboard ? 'Done' : 'Customize'}</button><button className="button button-secondary compact-button" onClick={loadOverview}><RefreshCw size={14} /> Refresh</button></div></div>
+            {customizeDashboard && <div className="intel-customize-panel"><strong>Choose what appears on your overview</strong><span>These preferences are saved in this browser.</span><label><input type="checkbox" checked={dashboardModules.includes('shortcuts')} onChange={() => toggleDashboardModule('shortcuts')} /> Quick tools</label><label><input type="checkbox" checked={dashboardModules.includes('trending')} onChange={() => toggleDashboardModule('trending')} /> Trending radar</label><label><input type="checkbox" checked={dashboardModules.includes('activity')} onChange={() => toggleDashboardModule('activity')} /> Community timeline</label></div>}
+            {dashboardModules.includes('shortcuts') && <div className="intel-overview-grid">
               <button className="intel-feature-card" onClick={() => setTab('trending')}><span className="intel-feature-icon"><TrendingUp /></span><strong>Trending radar</strong><p>Compare popular project statistics with earlier captures.</p><span>Explore trends ↗</span></button>
               <button className="intel-feature-card" onClick={() => setTab('history')}><span className="intel-feature-icon"><Clock3 /></span><strong>Time machine</strong><p>Build a timeline of public project statistics.</p><span>View history ↗</span></button>
               <button className="intel-feature-card" onClick={() => setTab('forums')}><span className="intel-feature-icon"><MessageSquare /></span><strong>Forum archive</strong><p>Index public topic pages and search their posts.</p><span>Search discussions ↗</span></button>
               <button className="intel-feature-card" onClick={() => setTab('graph')}><span className="intel-feature-icon"><Network /></span><strong>Community graph</strong><p>Map public follower and following relationships.</p><span>Explore connections ↗</span></button>
-            </div>
-            <div className="intel-two-column">
-              <div className="intel-panel">
+              <button className="intel-feature-card" onClick={() => setTab('discoveries')}><span className="intel-feature-icon"><CalendarDays /></span><strong>Daily discoveries</strong><p>A rotating selection of recently shared and popular projects.</p><span>Find something new ↗</span></button>
+            </div>}
+            {(dashboardModules.includes('trending') || dashboardModules.includes('activity')) && <div className="intel-two-column">
+              {dashboardModules.includes('trending') && <div className="intel-panel">
                 <div className="intel-panel-title"><div><span className="eyebrow">POPULAR PROJECTS</span><h2>Trending radar</h2></div><button className="text-action" onClick={() => setTab('trending')}>See all ↗</button></div>
                 {trending.slice(0, 5).map((item) => <div className="intel-list-row" key={item.project.id}><div className="intel-list-copy"><ProjectLink project={item.project} /><small>by <Link to={'/users/' + item.project.author}>{item.project.author}</Link></small></div><strong>{formatCount(item.project.stats?.views)}</strong></div>)}
                 {!trending.length && <EmptyMessage title="Collecting the first baseline" detail="Refresh trending to capture the first project statistics." />}
-              </div>
-              <div className="intel-panel">
+              </div>}
+              {dashboardModules.includes('activity') && <div className="intel-panel">
                 <div className="intel-panel-title"><div><span className="eyebrow">RECENT PUBLIC ACTIVITY</span><h2>Community timeline</h2></div><button className="text-action" onClick={loadOverview}>Refresh ↗</button></div>
                 {activity.slice(0, 6).map((item, index) => <div className="intel-list-row" key={item.type + item.id + index}><div className="intel-activity-icon">{item.type === 'project' ? <Sparkles size={15} /> : <MessageSquare size={15} />}</div><div className="intel-list-copy"><a href={item.url} target="_blank" rel="noreferrer">{item.title || 'Untitled activity'}</a><small>{item.type === 'project' ? 'Project' : 'Forum post'} · {item.author || 'Unknown'}</small></div></div>)}
                 {!activity.length && <EmptyMessage title="No recent items yet" detail="Refresh to load the latest public projects." />}
-              </div>
-            </div>
+              </div>}
+            </div>}
             <div className="intel-footnote">Growth history starts when ScratchyFetch captures a project. For history to survive redeploys, set SCRATCHYFETCH_DATA_DIR to a persistent disk mount.</div>
           </div>
         )}
@@ -337,6 +372,15 @@ export function Intelligence() {
               </Link>)}
               {!searchResults.length && <EmptyMessage title="Search Scratch projects" detail="Use keywords and optional creator or loves filters to narrow public search results." />}
             </div>
+          </div>
+        )}
+
+        {tab === 'discoveries' && (
+          <div className="intel-content">
+            <div className="intel-section-heading"><div><span className="eyebrow">DAILY DISCOVERIES</span><h2>Find something new</h2><p>A daily rotation from Scratch's live recent and popular project feeds. This is discovery, not a popularity ranking.</p></div><button className="button button-secondary compact-button" onClick={loadDiscoveries}><RefreshCw size={14} /> Refresh picks</button></div>
+            {discoveryDate && <div className="intel-footnote">Daily selection · {discoveryDate} UTC · refreshed from Scratch's public feeds</div>}
+            <div className="intel-discovery-grid">{discoveries.map((item) => <article className="intel-discovery-card" key={item.project.id}><Link to={'/projects/' + item.project.id}><img src={'https://uploads.scratch.mit.edu/get_image/project/' + item.project.id + '_282x218.png'} alt="" loading="lazy" /></Link><div className="intel-discovery-copy"><span className="intel-discovery-source">{item.reason}</span><ProjectLink project={item.project} /><small>by <Link to={'/users/' + item.project.author}>{item.project.author}</Link></small><p>{String(item.project.description || '').slice(0, 105)}</p><div><span><Eye size={12} /> {formatCount(item.project.stats?.views)}</span><span><Heart size={12} /> {formatCount(item.project.stats?.loves)}</span></div></div></article>)}</div>
+            {!discoveries.length && !loading && <EmptyMessage title="No discoveries loaded" detail="Refresh to load today's recent and popular Scratch projects." />}
           </div>
         )}
 
@@ -379,8 +423,8 @@ export function Intelligence() {
         {tab === 'forums' && (
           <div className="intel-content">
             <div className="intel-section-heading"><div><span className="eyebrow">SEARCHABLE DISCUSSIONS</span><h2>Forum archive</h2><p>Index public forum pages in bounded batches, then search indexed post text.</p></div><span className="intel-count-pill">{formatCount(health?.indexed_forum_posts || forumCoverage)} indexed posts</span></div>
-            <div className="intel-index-panel"><div><strong>Expand the archive</strong><p>Each batch indexes up to three topics and their first page. Repeat with another category page to grow coverage.</p></div><form className="intel-form" onSubmit={indexForumPage}><label className="intel-field"><span>Category ID</span><input value={forumCategory} onChange={(e) => setForumCategory(e.target.value)} inputMode="numeric" /></label><label className="intel-field"><span>Category page</span><input value={forumPage} onChange={(e) => setForumPage(e.target.value)} inputMode="numeric" /></label><button className="button button-secondary" type="submit"><Database size={15} /> Index page</button></form>{indexResult && <div className="intel-success">Indexed {indexResult.posts_indexed} posts from {indexResult.topics_indexed} topics. Total indexed: {indexResult.total_indexed_posts}.</div>}</div>
-            <form className="intel-form intel-search-form" onSubmit={searchForums}><label className="intel-field intel-grow"><span>Search indexed discussions</span><input value={forumQuery} onChange={(e) => setForumQuery(e.target.value)} placeholder="Search words, phrases or usernames" /></label><button className="button button-primary" type="submit"><Search size={15} /> Search archive</button></form>
+            <div className="intel-index-panel"><div><strong>Expand the archive</strong><p>Each batch indexes up to three topics from a category listing and the selected page within each topic. Increase either page number to expand coverage.</p></div><form className="intel-form" onSubmit={indexForumPage}><label className="intel-field"><span>Category ID</span><input value={forumCategory} onChange={(e) => setForumCategory(e.target.value)} inputMode="numeric" /></label><label className="intel-field"><span>Category page</span><input value={forumPage} onChange={(e) => setForumPage(e.target.value)} inputMode="numeric" /></label><label className="intel-field"><span>Topic post page</span><input value={forumTopicPage} onChange={(e) => setForumTopicPage(e.target.value)} inputMode="numeric" /></label><button className="button button-secondary" type="submit"><Database size={15} /> Index page</button></form>{indexResult && <div className="intel-success">Indexed {indexResult.posts_indexed} posts from {indexResult.topics_indexed} topics. Total indexed: {indexResult.total_indexed_posts}.</div>}</div>
+            <form className="intel-form intel-search-form" onSubmit={searchForums}><label className="intel-field intel-grow"><span>Keywords</span><input value={forumQuery} onChange={(e) => setForumQuery(e.target.value)} placeholder="Search post text or titles" /></label><label className="intel-field"><span>Author contains</span><input value={forumAuthor} onChange={(e) => setForumAuthor(e.target.value)} placeholder="Username" /></label><label className="intel-field"><span>Category ID</span><input value={forumSearchCategory} onChange={(e) => setForumSearchCategory(e.target.value)} inputMode="numeric" placeholder="Any category" /></label><button className="button button-primary" type="submit"><Search size={15} /> Search archive</button></form>
             <div className="intel-forum-results">{forumResults.map((item, index) => <article className="intel-forum-result" key={item.topic_id + item.post_id + index}><div className="intel-result-meta">Topic {item.topic_id} · {item.category ? 'Category ' + item.category : 'Forum'} · {item.author || 'Unknown author'}</div><h3><a href={item.url} target="_blank" rel="noreferrer">{item.title}</a></h3><p>{item.content}</p><small>{item.created_at ? formatDate(item.created_at) : 'Date unavailable'}</small></article>)}{!forumResults.length && <EmptyMessage title="Your forum archive starts here" detail="Index a few category pages, then search across the posts ScratchyFetch has collected." />}</div>
             <div className="intel-footnote">This is a growing, locally indexed archive, not a claim that every Scratch forum post has already been downloaded. Only public pages accessible to the service can be indexed.</div>
           </div>
