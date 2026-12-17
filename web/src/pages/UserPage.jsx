@@ -4,7 +4,11 @@ import { ArrowLeft, Heart, Eye, Bookmark, CalendarDays, Cloud, LoaderCircle, Use
 import { getUser, getUserProjects, getUserComments, formatCount, formatDate, linkify } from '../lib/api'
 import { ProjectCard } from '../components/ProjectCard'
 
-const PAGE_SIZE = 15
+function profilePageSize() {
+  if (window.matchMedia('(max-width: 420px)').matches) return 5
+  if (window.matchMedia('(max-width: 980px)').matches) return 10
+  return 15
+}
 
 function normaliseProject(project, username) {
   const sourceAuthor = project.author
@@ -35,6 +39,7 @@ function emptyProjectStats() {
 export function UserPage() {
   const { username } = useParams()
   const navigate = useNavigate()
+  const [pageSize] = useState(profilePageSize)
   const [user, setUser] = useState(null)
   const [projects, setProjects] = useState([])
   const [loading, setLoading] = useState(true)
@@ -59,12 +64,12 @@ export function UserPage() {
       let summary = firstSummary
       let nextOffset = firstPage.length
       let pageLength = firstPage.length
-      setStatsLoading(pageLength === PAGE_SIZE)
+      setStatsLoading(pageLength === pageSize)
       setStatsError('')
 
       try {
-        while (active && pageLength === PAGE_SIZE) {
-          const response = await getUserProjects(username, nextOffset)
+        while (active && pageLength === pageSize) {
+          const response = await getUserProjects(username, nextOffset, pageSize)
           if (!active) return
           const nextPage = Array.isArray(response.data) ? response.data : []
           if (nextPage.length === 0) break
@@ -103,7 +108,7 @@ export function UserPage() {
         const normalised = fetched.map((project) => normaliseProject(project, username))
         setProjects(normalised)
         setOffset(fetched.length)
-        setHasMore(fetched.length === PAGE_SIZE)
+        setHasMore(fetched.length === pageSize)
 
         const initialSummary = addProjectStats(emptyProjectStats(), fetched)
         setProjectStats(initialSummary)
@@ -148,11 +153,11 @@ export function UserPage() {
     setLoadingMore(true)
     setMoreError('')
     try {
-      const response = await getUserProjects(username, offset)
+      const response = await getUserProjects(username, offset, pageSize)
       const fetched = Array.isArray(response.data) ? response.data : []
       setProjects((current) => current.concat(fetched.map((project) => normaliseProject(project, username))))
       setOffset((current) => current + fetched.length)
-      setHasMore(fetched.length === PAGE_SIZE)
+      setHasMore(fetched.length === pageSize)
     } catch (err) {
       setMoreError(err.response?.data?.error || err.message || 'Could not load more projects.')
     } finally {
