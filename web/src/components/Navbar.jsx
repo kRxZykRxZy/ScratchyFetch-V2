@@ -28,11 +28,11 @@ export function Navbar() {
   }
 
   return (
-    <header className="site-nav">
+    <header className="site-nav site-nav-glass">
       <div className="container nav-inner">
         <Link to="/" className="brand" aria-label="ScratchyFetch home" onClick={closeMenu}>
           <span className="brand-mark">S</span>
-          <span className="brand-word">ScratchyFetch</span>
+          <span className="brand-word"><span>Scratchy</span><span>Fetch</span></span>
         </Link>
 
         <nav className="nav-links" aria-label="Main navigation">
