@@ -12,6 +12,7 @@ import (
  "strings"
  "time"
  "github.com/PuerkitoBio/goquery"
+ xhtml "golang.org/x/net/html"
 )
 const (
  scratchAPI = "https://api.scratch.mit.edu"
@@ -218,6 +219,79 @@ func handleGetTopicPosts(w http.ResponseWriter,r *http.Request,_ string,topicID 
  if err!=nil{log.Printf("forum topic scrape failed for topic %s page %d: %v",topicID,page,err);writeJSON(w,http.StatusBadGateway,map[string]string{"error":"Could not load posts for this Scratch discussion."});return}
  writeJSON(w,http.StatusOK,detail)
 }
+func forumNodeText(node *xhtml.Node) string {
+ if node == nil { return "" }
+ if node.Type == xhtml.TextNode { return node.Data }
+ var children strings.Builder
+ for child := node.FirstChild; child != nil; child = child.NextSibling {
+  children.WriteString(forumNodeText(child))
+ }
+ inner := children.String()
+ if node.Type != xhtml.ElementNode { return inner }
+ switch strings.ToLower(node.Data) {
+ case "script", "style", "iframe", "object", "embed":
+  return ""
+ case "br":
+  return "\n"
+ case "strong", "b":
+  return "[b]" + inner + "[/b]"
+ case "em", "i":
+  return "[i]" + inner + "[/i]"
+ case "u":
+  return "[u]" + inner + "[/u]"
+ case "s", "del", "strike":
+  return "[s]" + inner + "[/s]"
+ case "sub":
+  return "[sub]" + inner + "[/sub]"
+ case "sup":
+  return "[sup]" + inner + "[/sup]"
+ case "blockquote":
+  return "[quote]" + inner + "[/quote]\n"
+ case "pre":
+  return "[code]" + nodePlainText(node) + "[/code]\n"
+ case "code":
+  return "[code]" + inner + "[/code]"
+ case "a":
+  href := ""
+  for _, attr := range node.Attr { if strings.EqualFold(attr.Key, "href") { href = strings.TrimSpace(attr.Val); break } }
+  if href != "" { return "[url=" + href + "]" + inner + "[/url]" }
+  return inner
+ case "img":
+  src := ""
+  for _, attr := range node.Attr { if strings.EqualFold(attr.Key, "src") { src = strings.TrimSpace(attr.Val); break } }
+  if src != "" { return "[img]" + src + "[/img]" }
+  return ""
+ case "ul":
+  return "[list]\n" + inner + "[/list]\n"
+ case "ol":
+  return "[list=1]\n" + inner + "[/list]\n"
+ case "li":
+  return "[*]" + inner + "\n"
+ case "p", "div":
+  if strings.TrimSpace(inner) == "" { return "" }
+  return inner + "\n"
+ case "hr":
+  return "[hr]\n"
+ default:
+  return inner
+ }
+}
+
+func nodePlainText(node *xhtml.Node) string {
+ if node == nil { return "" }
+ if node.Type == xhtml.TextNode { return node.Data }
+ var result strings.Builder
+ for child := node.FirstChild; child != nil; child = child.NextSibling { result.WriteString(nodePlainText(child)) }
+ return result.String()
+}
+
+func forumContentAsBBCode(body *goquery.Selection) string {
+ if body == nil || body.Length() == 0 { return "" }
+ var result strings.Builder
+ for _, node := range body.Nodes { result.WriteString(forumNodeText(node)) }
+ return strings.TrimSpace(result.String())
+}
+
 func scrapeTopic(ctx context.Context,topicID string,page int)(forumTopicDetail,error) {
  target:=fmt.Sprintf("%s/topic/%s/?page=%d",scratchDiscuss,url.PathEscape(topicID),page)
  doc,err:=fetchHTML(ctx,target);if err!=nil{return forumTopicDetail{},err}
@@ -225,7 +299,7 @@ func scrapeTopic(ctx context.Context,topicID string,page int)(forumTopicDetail,e
  title:=textFromFirst(root,"h3");posts:=make([]forumPost,0,20)
  root.Find("div.blockpost").Each(func(index int,rawPost *goquery.Selection) {
   body:=rawPost.Find("div.post_body_html").First();if body.Length()==0{body=rawPost.Find(".postmsg, .postbody, .post-content").First()}
-  content:=strings.TrimSpace(body.Text());if content==""{return}
+  content:=forumContentAsBBCode(body);if content==""{return}
   authorLink:=rawPost.Find("dl dt a[href*='/users/']").First();if authorLink.Length()==0{authorLink=rawPost.Find("a[href*='/users/']").First()}
   author:="";if authorLink.Length()>0{href,_:=authorLink.Attr("href");author=usernameFromHref(href);if author==""{author=strings.TrimSpace(authorLink.Text())}}
   postID:=0;if rawID,ok:=rawPost.Attr("id");ok{if match:=postIDRe.FindStringSubmatch(rawID);len(match)==2{postID,_=strconv.Atoi(match[1])}}
